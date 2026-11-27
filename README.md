@@ -7,6 +7,11 @@
 
 A starter template to [develop Custom Applications](https://docs.commercetools.com/merchant-center-customizations/custom-applications) for the Merchant Center.
 
+Access to Dabus Jobs is controlled by its own View or Manage permission. Grant
+that permission only to the appropriate Merchant Center teams; it does not
+automatically require the separate Orders permission. The service must also
+enforce this permission on the verified forwarded session.
+
 # Installing the template
 
 Read the [Getting started](https://docs.commercetools.com/merchant-center-customizations/custom-applications) documentation for more information.

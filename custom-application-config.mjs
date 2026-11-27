@@ -1,4 +1,4 @@
-import { entryPointUriPath } from './src/constants';
+import { entryPointUriPath, PERMISSIONS } from './src/constants';
 
 /**
  * @type {import('@commercetools-frontend/application-config').ConfigOptionsForCustomApplication}
@@ -37,7 +37,7 @@ const config = {
   mainMenuLink: {
     defaultLabel: 'Dabus Jobs',
     labelAllLocales: [],
-    permissions: ['ViewDabusJobs'],
+    permissions: [PERMISSIONS.View],
   },
 };
 
