@@ -36,6 +36,7 @@ const pastJobColumns = [
   { key: 'lastRunAt', label: 'Last Run Time' },
   { key: 'recordsObserved', label: 'Records Observed' },
   { key: 'status', label: 'Status' },
+  { key: 'error', label: 'Error' },
 ];
 
 const upcomingJobColumns = [
@@ -117,24 +118,23 @@ const JobsDashboard = () => {
                       return item.recordsObserved;
                     case 'status':
                       return (
-                        <Spacings.Stack scale="xs">
-                          <StatusBadge
-                            label={item.status}
-                            tone={
-                              item.status === 'SUCCESS'
-                                ? 'positive'
-                                : item.status === 'FAILED'
-                                ? 'critical'
-                                : 'information'
-                            }
-                          />
-                          {item.status === 'FAILED' && item.errorMessage ? (
-                            <span title={item.errorMessage}>
-                              <Text.Detail>{item.errorMessage}</Text.Detail>
-                            </span>
-                          ) : null}
-                        </Spacings.Stack>
+                        <StatusBadge
+                          label={item.status}
+                          tone={
+                            item.status === 'SUCCESS'
+                              ? 'positive'
+                              : item.status === 'FAILED'
+                              ? 'critical'
+                              : 'information'
+                          }
+                        />
                       );
+                    case 'error':
+                      return item.status === 'FAILED' && item.errorMessage ? (
+                        <span title={item.errorMessage}>
+                          <Text.Detail>{item.errorMessage}</Text.Detail>
+                        </span>
+                      ) : null;
                     default:
                       return null;
                   }
@@ -156,12 +156,7 @@ const JobsDashboard = () => {
                     case 'jobName':
                       return item.jobName;
                     case 'schedule':
-                      return (
-                        <Spacings.Stack scale="xs">
-                          <Text.Body>{item.scheduleLabel}</Text.Body>
-                          <code>{item.cronExpression}</code>
-                        </Spacings.Stack>
-                      );
+                      return item.scheduleLabel;
                     case 'nextRunAt':
                       return formatDateTime(item.nextRunAt);
                     case 'enabled':
