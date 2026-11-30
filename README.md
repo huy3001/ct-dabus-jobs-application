@@ -12,6 +12,17 @@ that permission only to the appropriate Merchant Center teams; it does not
 automatically require the separate Orders permission. The service must also
 enforce this permission on the verified forwarded session.
 
+## Webhook Playground
+
+The Webhook Playground requires the Dabus Jobs **Manage** permission. Send
+forwards the JSON body through the Merchant Center proxy to
+`POST /service/api/dabus/simulate-webhook`; the service checks the session and
+permission. This performs a real update to the specified order, not a dry run.
+Only `pending`, `processing`, `complete` and `canceled` map to order states;
+the other listed statuses leave the order unchanged. Tracking numbers are
+accepted in the payload but are not applied to the order. The webhook secret
+is never sent to the browser.
+
 # Installing the template
 
 Read the [Getting started](https://docs.commercetools.com/merchant-center-customizations/custom-applications) documentation for more information.

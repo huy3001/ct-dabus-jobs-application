@@ -57,17 +57,14 @@ const JobsDashboard = () => {
           display: 'flex',
           flexWrap: 'wrap',
           gap: '16px',
-          justifyContent: 'space-between',
+          justifyContent: 'flex-end',
         }}
       >
-        <Spacings.Stack scale="xs">
-          <Text.Headline as="h1">Dabus Scheduled Jobs</Text.Headline>
-          {data ? (
-            <Text.Detail>
-              Last refreshed: {formatDateTime(data.fetchedAt)}
-            </Text.Detail>
-          ) : null}
-        </Spacings.Stack>
+        {data ? (
+          <Text.Detail>
+            Last refreshed: {formatDateTime(data.fetchedAt)}
+          </Text.Detail>
+        ) : null}
         <PrimaryButton
           label="Refresh"
           isDisabled={isLoading}
