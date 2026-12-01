@@ -23,6 +23,11 @@ the other listed statuses leave the order unchanged. Tracking numbers are
 accepted in the payload but are not applied to the order. The webhook secret
 is never sent to the browser.
 
+Webhook history is stored only in this browser's local storage, separately per
+project, and limited to the latest 200 responses. It is not shared with other
+users or devices; clearing browser storage also removes the history. Order
+links require access to Orders in the Merchant Center.
+
 # Installing the template
 
 Read the [Getting started](https://docs.commercetools.com/merchant-center-customizations/custom-applications) documentation for more information.

@@ -11,6 +11,8 @@ import Spacings from '@commercetools-uikit/spacings';
 import Stamp from '@commercetools-uikit/stamp';
 import Text from '@commercetools-uikit/text';
 import TextInput from '@commercetools-uikit/text-input';
+import WebhookHistory, { historyKey, readHistory } from './webhook-history';
+import type { HistoryEntry } from './webhook-history';
 
 const statuses = [
   'processing',
@@ -49,7 +51,7 @@ const parseBody = (body: string): JsonObject | null => {
   }
 };
 
-const WebhookPlayground = () => {
+const Playground = ({ projectKey }: { projectKey?: string }) => {
   const serviceUrl = useApplicationContext<
     string | undefined,
     { dabusServiceUrl?: string }
@@ -63,6 +65,7 @@ const WebhookPlayground = () => {
   const [error, setError] = useState<string>();
   const [copyError, setCopyError] = useState<string>();
   const [sending, setSending] = useState(false);
+  const [history, setHistory] = useState(() => readHistory(projectKey));
   const payload = parseBody(body);
   const orderNumber =
     typeof payload?.order_number === 'string' ? payload.order_number : '';
@@ -76,6 +79,74 @@ const WebhookPlayground = () => {
     if (key === 'tracking_number' && !value) delete next.tracking_number;
     setBody(JSON.stringify(next, null, 2));
     setError(undefined);
+  };
+
+  const addHistory = (httpStatus: number, response: unknown) => {
+    const data =
+      typeof response === 'object' && response !== null
+        ? (response as Record<string, unknown>)
+        : {};
+    const order =
+      typeof data.updatedOrder === 'object' && data.updatedOrder !== null
+        ? (data.updatedOrder as Record<string, unknown>)
+        : {};
+    const updatedAt =
+      typeof order.lastModifiedAt === 'string' &&
+      !Number.isNaN(Date.parse(order.lastModifiedAt))
+        ? order.lastModifiedAt
+        : new Date().toISOString();
+    let id: string;
+    try {
+      id = crypto.randomUUID();
+    } catch {
+      setHistory({
+        ...history,
+        error: 'Could not create a webhook history entry.',
+      });
+      return;
+    }
+    const entry: HistoryEntry = {
+      id,
+      orderNumber,
+      orderId: typeof order.id === 'string' ? order.id : null,
+      changedStatus: status,
+      httpStatus,
+      updatedAt,
+      outcome: typeof data.outcome === 'string' ? data.outcome : null,
+    };
+    const entries = [entry, ...history.entries].slice(0, 200);
+    if (!projectKey || history.error) {
+      setHistory({ entries, error: history.error });
+      return;
+    }
+    try {
+      localStorage.setItem(historyKey(projectKey), JSON.stringify(entries));
+      setHistory({ entries });
+    } catch {
+      setHistory({
+        entries,
+        error: 'Could not save webhook history to browser storage.',
+      });
+    }
+  };
+
+  const clearHistory = () => {
+    if (!projectKey) {
+      setHistory({
+        entries: [],
+        error: 'Project unavailable; history is not saved.',
+      });
+      return;
+    }
+    try {
+      localStorage.removeItem(historyKey(projectKey));
+      setHistory({ entries: [] });
+    } catch {
+      setHistory({
+        entries: history.entries,
+        error: 'Could not clear webhook history from browser storage.',
+      });
+    }
   };
 
   const send = async () => {
@@ -113,6 +184,7 @@ const WebhookPlayground = () => {
         body: response,
         elapsed: Math.round(performance.now() - started),
       });
+      addHistory(response.status, response);
     } catch (reason) {
       const details =
         typeof reason === 'object' && reason !== null
@@ -132,6 +204,9 @@ const WebhookPlayground = () => {
         body: details?.body ?? { message },
         elapsed: Math.round(performance.now() - started),
       });
+      if (typeof details?.statusCode === 'number' && details.statusCode > 0) {
+        addHistory(details.statusCode, details.body);
+      }
     } finally {
       setSending(false);
     }
@@ -239,6 +314,12 @@ const WebhookPlayground = () => {
           {error ? (
             <ContentNotification type="error">{error}</ContentNotification>
           ) : null}
+          <WebhookHistory
+            entries={history.entries}
+            projectKey={projectKey}
+            storageError={history.error}
+            onClear={clearHistory}
+          />
         </Spacings.Stack>
         <Spacings.Stack scale="m">
           <Text.Subheadline as="h4">Response</Text.Subheadline>
@@ -286,6 +367,11 @@ const WebhookPlayground = () => {
       </div>
     </Spacings.Stack>
   );
+};
+
+const WebhookPlayground = () => {
+  const projectKey = useApplicationContext((context) => context.project?.key);
+  return <Playground key={projectKey} projectKey={projectKey} />;
 };
 
 export default WebhookPlayground;
