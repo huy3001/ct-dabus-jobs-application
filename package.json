@@ -37,6 +37,7 @@
     "@commercetools-frontend/mc-scripts": "^27.17.1",
     "@commercetools-frontend/permissions": "^27.17.1",
     "@commercetools-frontend/sdk": "^27.17.1",
+    "@commercetools-uikit/card": "^20.6.8",
     "@commercetools-uikit/constraints": "^20.6.7",
     "@commercetools-uikit/data-table": "^20.6.7",
     "@commercetools-uikit/flat-button": "^20.6.7",

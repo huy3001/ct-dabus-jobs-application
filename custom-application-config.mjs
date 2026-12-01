@@ -13,7 +13,7 @@ const config = {
   },
   env: {
     development: {
-      initialProjectKey: 'test-b2b-project',
+      initialProjectKey: '${env:PROJECT_KEY}',
     },
     production: {
       applicationId: '${env:APPLICATION_ID}',

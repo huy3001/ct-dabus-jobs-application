@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
 import { actions, useAsyncDispatch } from '@commercetools-frontend/sdk';
+import Card from '@commercetools-uikit/card';
 import MultilineTextInput from '@commercetools-uikit/multiline-text-input';
 import { ContentNotification } from '@commercetools-uikit/notifications';
 import PrimaryButton from '@commercetools-uikit/primary-button';
@@ -268,15 +269,17 @@ const WebhookPlayground = () => {
                   {copyError}
                 </ContentNotification>
               ) : null}
-              <pre
-                style={{
-                  overflow: 'auto',
-                  whiteSpace: 'pre-wrap',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {JSON.stringify(result.body, null, 2)}
-              </pre>
+              <Card>
+                <pre
+                  style={{
+                    overflow: 'auto',
+                    whiteSpace: 'pre-wrap',
+                    overflowWrap: 'anywhere',
+                  }}
+                >
+                  {JSON.stringify(result.body, null, 2)}
+                </pre>
+              </Card>
             </>
           )}
         </Spacings.Stack>
