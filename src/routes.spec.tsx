@@ -9,6 +9,9 @@ jest.mock('./components/jobs-dashboard', () => () => <div>Jobs dashboard</div>);
 jest.mock('./components/webhook-playground/webhook-playground', () => () => (
   <div>Playground content</div>
 ));
+jest.mock('./components/webhook-playground/webhook-history', () => () => (
+  <div>History content</div>
+));
 jest.mock('@commercetools-frontend/application-components', () => ({
   PageUnauthorized: () => <div>Access denied</div>,
 }));
@@ -49,6 +52,8 @@ it('allows managers to switch between the playground and jobs', () => {
   expect(screen.getByText('Playground content')).toBeVisible();
   expect(playground).toHaveAttribute('aria-current', 'page');
   expect(jobs).not.toHaveAttribute('aria-current');
+  fireEvent.click(screen.getByRole('button', { name: 'Webhook History' }));
+  expect(screen.getByText('History content')).toBeVisible();
   fireEvent.click(jobs);
   expect(screen.getByText('Jobs dashboard')).toBeVisible();
 });
@@ -58,4 +63,7 @@ it('denies the playground to view-only users', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Webhook Playground' }));
   expect(screen.getByText('Access denied')).toBeVisible();
   expect(screen.queryByText('Playground content')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Webhook History' }));
+  expect(screen.getByText('Access denied')).toBeVisible();
+  expect(screen.queryByText('History content')).not.toBeInTheDocument();
 });

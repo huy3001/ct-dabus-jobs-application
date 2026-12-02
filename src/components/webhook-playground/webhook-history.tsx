@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
 import DataTable from '@commercetools-uikit/data-table';
 import Link from '@commercetools-uikit/link';
 import { ContentNotification } from '@commercetools-uikit/notifications';
@@ -8,44 +9,61 @@ import SelectInput from '@commercetools-uikit/select-input';
 import Spacings from '@commercetools-uikit/spacings';
 import Stamp from '@commercetools-uikit/stamp';
 import Text from '@commercetools-uikit/text';
+import { commands, endpointConfig, endpoints } from './simulation';
+import type { Command, Endpoint } from './simulation';
 
 export type HistoryEntry = {
   id: string;
-  orderNumber: string;
-  orderId: string | null;
-  changedStatus: string;
+  endpoint: Endpoint;
+  command: Command;
+  identifier: string;
+  changedValue: string;
   httpStatus: number;
   updatedAt: string;
-  outcome: string | null;
+  ctResourceId: string | null;
 };
-
-const columns = [
-  { key: 'orderNumber', label: 'Order Number' },
-  { key: 'changedStatus', label: 'Changed Status' },
-  { key: 'updatedAt', label: 'Updated At' },
-  { key: 'action', label: 'Action' },
-];
 
 export const historyKey = (projectKey: string) =>
   `dabus_webhook_history_${projectKey}`;
 
-const isEntry = (value: unknown): value is HistoryEntry => {
-  if (typeof value !== 'object' || value === null) return false;
+const parseEntry = (value: unknown): HistoryEntry | null => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    return null;
   const entry = value as Record<string, unknown>;
-  return (
-    typeof entry.id === 'string' &&
-    typeof entry.orderNumber === 'string' &&
-    (typeof entry.orderId === 'string' || entry.orderId === null) &&
-    typeof entry.changedStatus === 'string' &&
-    typeof entry.httpStatus === 'number' &&
-    typeof entry.updatedAt === 'string' &&
-    !Number.isNaN(Date.parse(entry.updatedAt)) &&
-    (typeof entry.outcome === 'string' || entry.outcome === null)
-  );
+  const legacy = typeof entry.orderNumber === 'string';
+  const endpoint = legacy ? 'Order' : entry.endpoint;
+  const command = legacy ? 'Status' : entry.command;
+  const identifier = legacy ? entry.orderNumber : entry.identifier;
+  const changedValue = legacy ? entry.changedStatus : entry.changedValue;
+  const ctResourceId = legacy ? entry.orderId : entry.ctResourceId;
+  if (
+    typeof entry.id !== 'string' ||
+    typeof endpoint !== 'string' ||
+    !endpoints.some((item) => item === endpoint) ||
+    typeof command !== 'string' ||
+    !commands.some((item) => item === command) ||
+    typeof identifier !== 'string' ||
+    typeof changedValue !== 'string' ||
+    (typeof ctResourceId !== 'string' && ctResourceId !== null) ||
+    typeof entry.httpStatus !== 'number' ||
+    typeof entry.updatedAt !== 'string' ||
+    Number.isNaN(Date.parse(entry.updatedAt))
+  )
+    return null;
+  return {
+    id: entry.id,
+    endpoint: endpoint as Endpoint,
+    command: command as Command,
+    identifier,
+    changedValue,
+    ctResourceId,
+    httpStatus: entry.httpStatus,
+    updatedAt: entry.updatedAt,
+  };
 };
 
 export const readHistory = (
-  projectKey: string | undefined
+  projectKey?: string
 ): { entries: HistoryEntry[]; error?: string } => {
   if (!projectKey)
     return { entries: [], error: 'Project unavailable; history is not saved.' };
@@ -53,9 +71,15 @@ export const readHistory = (
     const stored = localStorage.getItem(historyKey(projectKey));
     if (!stored) return { entries: [] };
     const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed) || !parsed.every(isEntry))
+    if (!Array.isArray(parsed)) throw new Error('Invalid history');
+    const entries = parsed.map(parseEntry);
+    if (entries.some((entry) => entry === null))
       throw new Error('Invalid history');
-    return { entries: parsed.slice(0, 200) };
+    return {
+      entries: entries
+        .filter((entry): entry is HistoryEntry => entry !== null)
+        .slice(0, 200),
+    };
   } catch {
     return {
       entries: [],
@@ -64,50 +88,91 @@ export const readHistory = (
   }
 };
 
-type Props = {
-  entries: HistoryEntry[];
-  projectKey: string | undefined;
-  storageError?: string;
-  onClear: () => void;
-};
-
-const WebhookHistory = ({
-  entries,
-  projectKey,
-  storageError,
-  onClear,
-}: Props) => {
+const History = ({ projectKey }: { projectKey?: string }) => {
+  const [history, setHistory] = useState(() => readHistory(projectKey));
+  const [filter, setFilter] = useState<Endpoint | 'All'>('All');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
-  useEffect(() => setPage(1), [entries]);
+  const entries = history.entries.filter(
+    (entry) => filter === 'All' || entry.endpoint === filter
+  );
   const currentPage = Math.min(
     page,
     Math.max(1, Math.ceil(entries.length / perPage))
   );
+  const columns = [
+    { key: 'endpoint', label: 'Endpoint' },
+    {
+      key: 'identifier',
+      label: filter === 'All' ? 'Identifier' : endpointConfig[filter].label,
+    },
+    { key: 'changedValue', label: 'Command / Changed Field' },
+    { key: 'updatedAt', label: 'Updated At' },
+    { key: 'action', label: 'Action' },
+  ];
+  const clear = () => {
+    if (!projectKey) {
+      setHistory({
+        ...history,
+        error: 'Project unavailable; history is not saved.',
+      });
+      return;
+    }
+    try {
+      localStorage.removeItem(historyKey(projectKey));
+      setHistory({ entries: [] });
+      setPage(1);
+    } catch {
+      setHistory({
+        ...history,
+        error: 'Could not clear webhook history from browser storage.',
+      });
+    }
+  };
 
   return (
     <Spacings.Stack scale="m">
+      <Text.Headline as="h2">Webhook History</Text.Headline>
       <div
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          gap: 8,
+          gap: 16,
         }}
       >
-        <Text.Subheadline as="h4">Webhook History</Text.Subheadline>
-        <SecondaryButton
-          label="Clear history"
-          onClick={() => {
-            onClear();
-            setPage(1);
-          }}
-        />
+        <Spacings.Inline scale="s" alignItems="center">
+          <label
+            htmlFor="history-endpoint"
+            style={{ fontSize: '14px', whiteSpace: 'nowrap' }}
+          >
+            Endpoint Filter
+          </label>
+          <SelectInput
+            id="history-endpoint"
+            value={filter}
+            options={['All', ...endpoints].map((value) => ({
+              value,
+              label: value,
+            }))}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (
+                value === 'All' ||
+                endpoints.some((endpoint) => endpoint === value)
+              ) {
+                setFilter(value as Endpoint | 'All');
+                setPage(1);
+              }
+            }}
+          />
+        </Spacings.Inline>
+        <SecondaryButton label="Clear history" onClick={clear} />
       </div>
-      {storageError ? (
-        <ContentNotification type="error">{storageError}</ContentNotification>
+      {history.error ? (
+        <ContentNotification type="error">{history.error}</ContentNotification>
       ) : null}
-      {entries.length === 0 ? (
+      {!entries.length ? (
         <Text.Body>No webhook requests triggered yet.</Text.Body>
       ) : (
         <>
@@ -121,12 +186,14 @@ const WebhookHistory = ({
               verticalCellAlignment="center"
               itemRenderer={(entry, column) => {
                 switch (column.key) {
-                  case 'orderNumber':
-                    return <code>{entry.orderNumber}</code>;
-                  case 'changedStatus':
+                  case 'endpoint':
+                    return <Stamp label={entry.endpoint} tone="information" />;
+                  case 'identifier':
+                    return <code>{entry.identifier}</code>;
+                  case 'changedValue':
                     return (
                       <Stamp
-                        label={entry.changedStatus}
+                        label={`${entry.command}: ${entry.changedValue}`}
                         tone={
                           entry.httpStatus === 200
                             ? 'positive'
@@ -141,18 +208,30 @@ const WebhookHistory = ({
                       dateStyle: 'medium',
                       timeStyle: 'short',
                     }).format(new Date(entry.updatedAt));
-                  case 'action':
-                    return entry.orderId && projectKey ? (
-                      <Link
-                        to={`/${encodeURIComponent(
-                          projectKey
-                        )}/orders/${encodeURIComponent(entry.orderId)}`}
-                      >
-                        View order
+                  case 'action': {
+                    if (!projectKey) return '—';
+                    const base = `/${encodeURIComponent(projectKey)}`;
+                    const resource =
+                      entry.endpoint === 'Order'
+                        ? 'orders'
+                        : entry.endpoint === 'Category'
+                        ? 'categories'
+                        : entry.endpoint === 'Product'
+                        ? 'products'
+                        : 'customers';
+                    const suffix =
+                      entry.endpoint === 'Order' && entry.ctResourceId
+                        ? `/${encodeURIComponent(entry.ctResourceId)}`
+                        : '';
+                    return (
+                      <Link to={`${base}/${resource}${suffix}`}>
+                        View{' '}
+                        {entry.endpoint === 'Order' && entry.ctResourceId
+                          ? 'order'
+                          : resource}
                       </Link>
-                    ) : (
-                      '—'
                     );
+                  }
                   default:
                     return null;
                 }
@@ -167,9 +246,7 @@ const WebhookHistory = ({
             <Spacings.Inline scale="s" alignItems="center">
               <label
                 htmlFor="history-per-page"
-                style={{
-                  whiteSpace: 'nowrap',
-                }}
+                style={{ fontSize: '14px', whiteSpace: 'nowrap' }}
               >
                 Items per page
               </label>
@@ -199,6 +276,11 @@ const WebhookHistory = ({
       )}
     </Spacings.Stack>
   );
+};
+
+const WebhookHistory = () => {
+  const projectKey = useApplicationContext((context) => context.project?.key);
+  return <History key={projectKey} projectKey={projectKey} />;
 };
 
 export default WebhookHistory;

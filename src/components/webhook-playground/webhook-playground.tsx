@@ -1,7 +1,14 @@
 import { useState } from 'react';
+import { ClassNames } from '@emotion/react';
 import { useApplicationContext } from '@commercetools-frontend/application-shell-connectors';
 import { actions, useAsyncDispatch } from '@commercetools-frontend/sdk';
 import Card from '@commercetools-uikit/card';
+import {
+  CopyIcon,
+  DownloadIcon,
+  PlusThinIcon,
+  RevertIcon,
+} from '@commercetools-uikit/icons';
 import MultilineTextInput from '@commercetools-uikit/multiline-text-input';
 import { ContentNotification } from '@commercetools-uikit/notifications';
 import PrimaryButton from '@commercetools-uikit/primary-button';
@@ -11,38 +18,23 @@ import Spacings from '@commercetools-uikit/spacings';
 import Stamp from '@commercetools-uikit/stamp';
 import Text from '@commercetools-uikit/text';
 import TextInput from '@commercetools-uikit/text-input';
-import WebhookHistory, { historyKey, readHistory } from './webhook-history';
+import { commands, endpointConfig, endpoints } from './simulation';
+import type { Command, Endpoint, SimulationRequest } from './simulation';
+import { historyKey, readHistory } from './webhook-history';
 import type { HistoryEntry } from './webhook-history';
-
-const statuses = [
-  'processing',
-  'shipped',
-  'complete',
-  'canceled',
-  'closed',
-  'holded',
-  'pending',
-  'returned',
-];
-const initialBody = JSON.stringify(
-  { order_number: '', status: 'processing' },
-  null,
-  2
-);
 
 type JsonObject = Record<string, unknown>;
 type Result = { status?: number; body: unknown; elapsed: number };
 type SimulationResponse = {
   status: number;
-  orderNumber: string | null;
-  outcome: string;
-  message: string;
-  updatedOrder: unknown;
+  updatedEntity?: unknown;
+  response?: unknown;
 };
+type QueryRow = { key: string; value: string };
 
-const parseBody = (body: string): JsonObject | null => {
+const parseBody = (text: string): JsonObject | null => {
   try {
-    const value: unknown = JSON.parse(body);
+    const value: unknown = JSON.parse(text);
     return typeof value === 'object' && value !== null && !Array.isArray(value)
       ? (value as JsonObject)
       : null;
@@ -60,131 +52,138 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
     ReturnType<typeof actions.forwardTo.post>,
     SimulationResponse
   >();
-  const [body, setBody] = useState(initialBody);
+  const [endpoint, setEndpoint] = useState<Endpoint>('Order');
+  const [command, setCommand] = useState<Command>('Status');
+  const [identifier, setIdentifier] = useState('');
+  const [body, setBody] = useState(
+    JSON.stringify(endpointConfig.Order.template, null, 2)
+  );
+  const [queryRows, setQueryRows] = useState<QueryRow[]>([]);
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState<string>();
-  const [copyError, setCopyError] = useState<string>();
   const [sending, setSending] = useState(false);
-  const [history, setHistory] = useState(() => readHistory(projectKey));
   const payload = parseBody(body);
-  const orderNumber =
-    typeof payload?.order_number === 'string' ? payload.order_number : '';
-  const status = typeof payload?.status === 'string' ? payload.status : '';
-  const tracking =
-    typeof payload?.tracking_number === 'string' ? payload.tracking_number : '';
+  const config = endpointConfig[endpoint];
+  const requestMethod = ['GET', 'PUT', 'POST', 'PATCH'];
+  const method = endpoint === 'Order' ? 'POST' : 'PUT';
+  const preview =
+    endpoint === 'Order'
+      ? '/webhooks/dabus'
+      : `/${endpoint.toLowerCase()}/${
+          identifier ? encodeURIComponent(identifier) : `{{${config.field}}}`
+        }`;
+  const queryValid =
+    queryRows.every((row) => row.key.trim()) &&
+    new Set(queryRows.map((row) => row.key.trim())).size === queryRows.length;
+  const valid =
+    !!identifier.trim() &&
+    !!payload &&
+    queryValid &&
+    (endpoint !== 'Order' || queryRows.length === 0);
 
-  const updateBody = (key: string, value: string) => {
-    if (!payload) return;
-    const next = { ...payload, [key]: value };
-    if (key === 'tracking_number' && !value) delete next.tracking_number;
-    setBody(JSON.stringify(next, null, 2));
+  const changeEndpoint = (value: string) => {
+    if (!endpoints.some((item) => item === value)) return;
+    const next = value as Endpoint;
+    setEndpoint(next);
+    setCommand(endpointConfig[next].command);
+    setIdentifier('');
+    setBody(JSON.stringify(endpointConfig[next].template, null, 2));
+    setQueryRows([]);
+    setResult(undefined);
     setError(undefined);
   };
-
-  const addHistory = (httpStatus: number, response: unknown) => {
+  const changeIdentifier = (value: string) => {
+    setIdentifier(value);
+    if (payload)
+      setBody(JSON.stringify({ ...payload, [config.field]: value }, null, 2));
+  };
+  const saveHistory = (
+    status: number,
+    response: unknown,
+    request: SimulationRequest
+  ) => {
+    const history = readHistory(projectKey);
+    if (!projectKey || history.error) {
+      setError(history.error);
+      return;
+    }
     const data =
       typeof response === 'object' && response !== null
-        ? (response as Record<string, unknown>)
+        ? (response as JsonObject)
         : {};
-    const order =
-      typeof data.updatedOrder === 'object' && data.updatedOrder !== null
-        ? (data.updatedOrder as Record<string, unknown>)
+    const entity =
+      typeof data.updatedEntity === 'object' && data.updatedEntity !== null
+        ? (data.updatedEntity as JsonObject)
         : {};
-    const updatedAt =
-      typeof order.lastModifiedAt === 'string' &&
-      !Number.isNaN(Date.parse(order.lastModifiedAt))
-        ? order.lastModifiedAt
-        : new Date().toISOString();
-    let id: string;
+    const field = {
+      Status: 'status',
+      Name: 'name',
+      Email: 'email',
+      SKU: 'sku',
+    }[request.command];
+    const changedValue = request.body[field];
     try {
-      id = crypto.randomUUID();
-    } catch {
-      setHistory({
-        ...history,
-        error: 'Could not create a webhook history entry.',
-      });
-      return;
-    }
-    const entry: HistoryEntry = {
-      id,
-      orderNumber,
-      orderId: typeof order.id === 'string' ? order.id : null,
-      changedStatus: status,
-      httpStatus,
-      updatedAt,
-      outcome: typeof data.outcome === 'string' ? data.outcome : null,
-    };
-    const entries = [entry, ...history.entries].slice(0, 200);
-    if (!projectKey || history.error) {
-      setHistory({ entries, error: history.error });
-      return;
-    }
-    try {
-      localStorage.setItem(historyKey(projectKey), JSON.stringify(entries));
-      setHistory({ entries });
-    } catch {
-      setHistory({
-        entries,
-        error: 'Could not save webhook history to browser storage.',
-      });
-    }
-  };
-
-  const clearHistory = () => {
-    if (!projectKey) {
-      setHistory({
-        entries: [],
-        error: 'Project unavailable; history is not saved.',
-      });
-      return;
-    }
-    try {
-      localStorage.removeItem(historyKey(projectKey));
-      setHistory({ entries: [] });
-    } catch {
-      setHistory({
-        entries: history.entries,
-        error: 'Could not clear webhook history from browser storage.',
-      });
-    }
-  };
-
-  const send = async () => {
-    if (
-      !payload ||
-      !orderNumber.trim() ||
-      !statuses.includes(status) ||
-      (payload.tracking_number !== undefined &&
-        typeof payload.tracking_number !== 'string')
-    ) {
-      setError(
-        'Enter a JSON object with an order number, a valid status, and an optional text tracking number.'
+      const entry: HistoryEntry = {
+        id: crypto.randomUUID(),
+        endpoint: request.endpoint,
+        command: request.command,
+        identifier: request.identifier,
+        changedValue:
+          changedValue === undefined || changedValue === null
+            ? '—'
+            : String(changedValue),
+        httpStatus: status,
+        updatedAt:
+          typeof entity.lastModifiedAt === 'string' &&
+          !Number.isNaN(Date.parse(entity.lastModifiedAt))
+            ? entity.lastModifiedAt
+            : new Date().toISOString(),
+        ctResourceId:
+          request.endpoint === 'Order' && typeof entity.id === 'string'
+            ? entity.id
+            : null,
+      };
+      localStorage.setItem(
+        historyKey(projectKey),
+        JSON.stringify([entry, ...history.entries].slice(0, 200))
       );
-      return;
+    } catch {
+      setError('Could not save webhook history to browser storage.');
     }
+  };
+  const send = async () => {
+    if (!valid || !payload || sending) return;
     if (!serviceUrl) {
       setError('Dabus service URL is not configured.');
       return;
     }
+    const request: SimulationRequest = {
+      endpoint,
+      command,
+      identifier,
+      body: payload,
+      queryParams: Object.fromEntries(
+        queryRows.map((row) => [row.key.trim(), row.value])
+      ),
+    };
     setError(undefined);
     setResult(undefined);
-    setCopyError(undefined);
     setSending(true);
     const started = performance.now();
     try {
       const response = await dispatch(
         actions.forwardTo.post({
           uri: `${serviceUrl.replace(/\/$/, '')}/api/dabus/simulate-webhook`,
-          payload,
+          payload: request,
           includeUserPermissions: true,
         })
       );
       setResult({
         status: response.status,
-        body: response,
+        body: response.response ?? response,
         elapsed: Math.round(performance.now() - started),
       });
-      addHistory(response.status, response);
+      saveHistory(response.status, response, request);
     } catch (reason) {
       const details =
         typeof reason === 'object' && reason !== null
@@ -194,45 +193,88 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
               message?: unknown;
             })
           : undefined;
-      const message =
-        typeof details?.message === 'string' ? details.message : String(reason);
+      const status =
+        typeof details?.statusCode === 'number' && details.statusCode > 0
+          ? details.statusCode
+          : undefined;
+      const response = details?.body ?? {
+        message:
+          typeof details?.message === 'string'
+            ? details.message
+            : String(reason),
+      };
+      const data =
+        typeof response === 'object' && response !== null
+          ? (response as JsonObject)
+          : {};
       setResult({
-        status:
-          typeof details?.statusCode === 'number' && details.statusCode > 0
-            ? details.statusCode
-            : undefined,
-        body: details?.body ?? { message },
+        status,
+        body: data.response ?? response,
         elapsed: Math.round(performance.now() - started),
       });
-      if (typeof details?.statusCode === 'number' && details.statusCode > 0) {
-        addHistory(details.statusCode, details.body);
-      }
+      if (status) saveHistory(status, response, request);
     } finally {
       setSending(false);
     }
   };
-
-  const copy = async () => {
-    if (!result) return;
+  const copy = async (value: string) => {
     try {
-      await navigator.clipboard.writeText(JSON.stringify(result.body, null, 2));
-      setCopyError(undefined);
+      await navigator.clipboard.writeText(value);
     } catch {
-      setCopyError('Could not copy the response to the clipboard.');
+      setError('Could not copy to the clipboard.');
     }
   };
-
+  const download = () => {
+    if (!result) return;
+    try {
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(result.body, null, 2)], {
+          type: 'application/json',
+        })
+      );
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'webhook-response.json';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setError('Could not download the response.');
+    }
+  };
   return (
     <Spacings.Stack scale="l">
       <Text.Headline as="h2">Webhook Playground</Text.Headline>
       <Text.Body>
-        This sends a real order update. Tracking numbers are currently not
-        applied; statuses without a mapped order state do not update the order.
+        These requests make real changes: Order updates commercetools; other
+        endpoints update Dabus.
       </Text.Body>
-      <Spacings.Inline scale="s" alignItems="center">
-        <Stamp label="POST" tone="information" />
-        <code>/webhooks/dabus</code>
-      </Spacings.Inline>
+      <Text.Detail>
+        Only pending, processing, complete and canceled map to order states.
+        Other order statuses leave the order unchanged.
+      </Text.Detail>
+      <Card insetScale="s">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 16,
+          }}
+        >
+          <Spacings.Inline scale="s" alignItems="center">
+            <Stamp label={method} tone="positive" />
+            <code>{preview}</code>
+          </Spacings.Inline>
+          <SecondaryButton
+            label="Copy URL"
+            iconLeft={<CopyIcon />}
+            onClick={() => void copy(preview)}
+          />
+        </div>
+      </Card>
+      {error ? (
+        <ContentNotification type="error">{error}</ContentNotification>
+      ) : null}
       <div
         style={{
           display: 'grid',
@@ -242,91 +284,231 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
         }}
       >
         <Spacings.Stack scale="m">
-          <Text.Subheadline as="h4">Request</Text.Subheadline>
-          <label htmlFor="webhook-order">Order Number (required)</label>
-          <TextInput
-            id="webhook-order"
-            value={orderNumber}
-            isDisabled={!payload || sending}
-            onChange={(event) => updateBody('order_number', event.target.value)}
-          />
-          <label htmlFor="webhook-status">Dabus Status</label>
-          <SelectInput
-            id="webhook-status"
-            value={status}
-            isDisabled={!payload || sending}
-            options={statuses.map((value) => ({ value, label: value }))}
-            onChange={(event) => {
-              if (typeof event.target.value === 'string')
-                updateBody('status', event.target.value);
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid #e5e7eb',
+              paddingBottom: '8px',
             }}
-          />
-          <label htmlFor="webhook-tracking">Tracking Number (optional)</label>
-          <TextInput
-            id="webhook-tracking"
-            value={tracking}
-            isDisabled={!payload || sending}
-            onChange={(event) =>
-              updateBody('tracking_number', event.target.value)
-            }
-          />
-          <label htmlFor="webhook-body">Body</label>
-          <MultilineTextInput
-            id="webhook-body"
-            value={body}
-            isDisabled={sending}
-            hasError={!payload}
-            defaultExpandMultilineText
-            onChange={(event) => {
-              setBody(event.target.value);
-              setError(undefined);
-            }}
-          />
-          <Spacings.Inline scale="s">
-            <SecondaryButton
-              label="Beautify"
-              isDisabled={sending}
-              onClick={() => {
-                if (!payload) {
-                  setError('Body must be a valid JSON object.');
-                  return;
-                }
-                setBody(JSON.stringify(payload, null, 2));
-                setError(undefined);
-              }}
-            />
-            <SecondaryButton
-              label="Reset"
-              isDisabled={sending}
-              onClick={() => {
-                setBody(initialBody);
-                setResult(undefined);
-                setError(undefined);
-                setCopyError(undefined);
-              }}
-            />
+          >
+            <Text.Subheadline as="h4">Request</Text.Subheadline>
             <PrimaryButton
               label={sending ? 'Sending...' : 'Send'}
-              isDisabled={sending}
+              isDisabled={!valid || sending}
               onClick={() => void send()}
             />
-          </Spacings.Inline>
-          {error ? (
-            <ContentNotification type="error">{error}</ContentNotification>
-          ) : null}
-          <WebhookHistory
-            entries={history.entries}
-            projectKey={projectKey}
-            storageError={history.error}
-            onClear={clearHistory}
+          </div>
+          <Text.Body>Request method</Text.Body>
+          <div style={{ display: 'flex' }} aria-label="Request method">
+            {requestMethod.map((value) =>
+              value === method ? (
+                <PrimaryButton key={value} label={value} aria-pressed="true" />
+              ) : (
+                <SecondaryButton key={value} label={value} isDisabled />
+              )
+            )}
+          </div>
+          <label htmlFor="endpoint">Endpoint</label>
+          <SelectInput
+            id="endpoint"
+            value={endpoint}
+            isDisabled={sending}
+            options={endpoints.map((value) => ({ value, label: value }))}
+            onChange={(event) => {
+              if (typeof event.target.value === 'string')
+                changeEndpoint(event.target.value);
+            }}
           />
+          <label htmlFor="command">Command</label>
+          <SelectInput
+            id="command"
+            value={command}
+            isDisabled={sending}
+            options={commands.map((value) => ({
+              value,
+              label:
+                value === config.command ? `${value} (recommended)` : value,
+            }))}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (
+                typeof value === 'string' &&
+                commands.some((item) => item === value)
+              )
+                setCommand(value as Command);
+            }}
+          />
+          <label htmlFor="identifier">{config.label} (required)</label>
+          <TextInput
+            id="identifier"
+            value={identifier}
+            isDisabled={sending || !payload}
+            onChange={(event) => changeIdentifier(event.target.value)}
+          />
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: 8,
+            }}
+          >
+            <label htmlFor="webhook-body">Body</label>
+            <Spacings.Inline scale="s">
+              <SecondaryButton
+                label="Beautify"
+                isDisabled={!payload || sending}
+                onClick={() => {
+                  if (payload) setBody(JSON.stringify(payload, null, 2));
+                }}
+              />
+              <SecondaryButton
+                label="Reset body"
+                isDisabled={sending}
+                onClick={() =>
+                  setBody(
+                    JSON.stringify(
+                      { ...config.template, [config.field]: identifier },
+                      null,
+                      2
+                    )
+                  )
+                }
+              />
+            </Spacings.Inline>
+          </div>
+          <ClassNames>
+            {({ css }) => (
+              <div
+                className={css({ '& textarea': { fontFamily: 'monospace' } })}
+              >
+                <MultilineTextInput
+                  id="webhook-body"
+                  value={body}
+                  isDisabled={sending}
+                  hasError={!payload}
+                  defaultExpandMultilineText
+                  onChange={(event) => setBody(event.target.value)}
+                />
+              </div>
+            )}
+          </ClassNames>
+          <details>
+            <summary style={{ cursor: 'pointer', marginBottom: '16px' }}>
+              Query Parameter Values (optional)
+            </summary>
+            <Spacings.Stack scale="m">
+              {queryRows.map((row, index) => (
+                <Spacings.Inline scale="s" alignItems="center" key={index}>
+                  <label htmlFor={`query-key-${index}`}>Key</label>
+                  <TextInput
+                    id={`query-key-${index}`}
+                    value={row.key}
+                    isDisabled={sending}
+                    onChange={(event) =>
+                      setQueryRows(
+                        queryRows.map((item, i) =>
+                          i === index
+                            ? { ...item, key: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  <label htmlFor={`query-value-${index}`}>Value</label>
+                  <TextInput
+                    id={`query-value-${index}`}
+                    value={row.value}
+                    isDisabled={sending}
+                    onChange={(event) =>
+                      setQueryRows(
+                        queryRows.map((item, i) =>
+                          i === index
+                            ? { ...item, value: event.target.value }
+                            : item
+                        )
+                      )
+                    }
+                  />
+                  <SecondaryButton
+                    label="Remove"
+                    isDisabled={sending}
+                    onClick={() =>
+                      setQueryRows(queryRows.filter((_, i) => i !== index))
+                    }
+                  />
+                </Spacings.Inline>
+              ))}
+              <Spacings.Inline scale="s" justifyContent="space-between">
+                <SecondaryButton
+                  label="Add new"
+                  iconLeft={<PlusThinIcon />}
+                  isDisabled={sending}
+                  onClick={() =>
+                    setQueryRows([...queryRows, { key: '', value: '' }])
+                  }
+                />
+                <SecondaryButton
+                  label="Reset"
+                  iconLeft={<RevertIcon />}
+                  isDisabled={sending}
+                  onClick={() => setQueryRows([])}
+                />
+              </Spacings.Inline>
+              {endpoint === 'Order' && queryRows.length ? (
+                <Text.Detail>
+                  Order webhooks do not support query parameters.
+                </Text.Detail>
+              ) : null}
+              {!queryValid ? (
+                <Text.Detail>
+                  Query keys must be nonempty and unique.
+                </Text.Detail>
+              ) : null}
+            </Spacings.Stack>
+          </details>
         </Spacings.Stack>
         <Spacings.Stack scale="m">
-          <Text.Subheadline as="h4">Response</Text.Subheadline>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              borderBottom: '1px solid #e5e7eb',
+              paddingBottom: '8px',
+            }}
+          >
+            <Text.Subheadline as="h4">Response</Text.Subheadline>
+            <Spacings.Inline scale="s">
+              <SecondaryButton
+                label="Copy response"
+                iconLeft={<CopyIcon />}
+                isDisabled={!result}
+                onClick={() => {
+                  if (result) void copy(JSON.stringify(result.body, null, 2));
+                }}
+              />
+              <SecondaryButton
+                label="Download response"
+                iconLeft={<DownloadIcon />}
+                isDisabled={!result}
+                onClick={download}
+              />
+            </Spacings.Inline>
+          </div>
           {!result ? (
-            <Text.Body>
-              Click Send to trigger a webhook and view the response
-            </Text.Body>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                minHeight: 160,
+              }}
+            >
+              <Text.Body>Click Send to get a response</Text.Body>
+            </div>
           ) : (
             <>
               <Spacings.Inline scale="s" alignItems="center">
@@ -343,13 +525,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
                   }
                 />
                 <Text.Detail>{result.elapsed} ms</Text.Detail>
-                <SecondaryButton label="Copy" onClick={() => void copy()} />
               </Spacings.Inline>
-              {copyError ? (
-                <ContentNotification type="error">
-                  {copyError}
-                </ContentNotification>
-              ) : null}
               <Card>
                 <pre
                   style={{

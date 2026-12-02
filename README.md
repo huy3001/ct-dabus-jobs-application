@@ -17,16 +17,18 @@ enforce this permission on the verified forwarded session.
 The Webhook Playground requires the Dabus Jobs **Manage** permission. Send
 forwards the JSON body through the Merchant Center proxy to
 `POST /service/api/dabus/simulate-webhook`; the service checks the session and
-permission. This performs a real update to the specified order, not a dry run.
-Only `pending`, `processing`, `complete` and `canceled` map to order states;
-the other listed statuses leave the order unchanged. Tracking numbers are
-accepted in the payload but are not applied to the order. The webhook secret
-is never sent to the browser.
+permission. Order requests perform real commercetools order updates; Category,
+Company, Customer and Product requests perform real updates in Dabus. These
+are not dry runs. Only `pending`, `processing`, `complete` and `canceled` map
+to order states; other order statuses leave the order unchanged. Order query
+parameters are not supported. The webhook secret is never sent to the browser.
+The Manage permission therefore grants access to all these Dabus updates.
 
 Webhook history is stored only in this browser's local storage, separately per
 project, and limited to the latest 200 responses. It is not shared with other
-users or devices; clearing browser storage also removes the history. Order
-links require access to Orders in the Merchant Center.
+users or devices; clearing browser storage also removes the history. Identifiers
+may include customer email addresses, so use a trusted browser and clear history
+when appropriate. Resource links require access to those Merchant Center areas.
 
 # Installing the template
 

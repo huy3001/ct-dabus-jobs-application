@@ -7,10 +7,11 @@ import Spacings from '@commercetools-uikit/spacings';
 import Text from '@commercetools-uikit/text';
 import JobsDashboard from './components/jobs-dashboard';
 import WebhookPlayground from './components/webhook-playground/webhook-playground';
+import WebhookHistory from './components/webhook-playground/webhook-history';
 import { PERMISSIONS } from './constants';
 
 const ApplicationRoutes = () => {
-  const [tab, setTab] = useState<'jobs' | 'webhook'>('jobs');
+  const [tab, setTab] = useState<'jobs' | 'webhook' | 'history'>('webhook');
 
   return (
     <Spacings.Inset scale="l">
@@ -60,6 +61,12 @@ const ApplicationRoutes = () => {
                   tone={tab === 'webhook' ? 'primary' : 'secondary'}
                   onClick={() => setTab('webhook')}
                 />
+                <FlatButton
+                  label="Webhook History"
+                  aria-current={tab === 'history' ? 'page' : undefined}
+                  tone={tab === 'history' ? 'primary' : 'secondary'}
+                  onClick={() => setTab('history')}
+                />
               </nav>
             )}
           </ClassNames>
@@ -70,7 +77,7 @@ const ApplicationRoutes = () => {
               permissions={[PERMISSIONS.Manage]}
               unauthorizedComponent={PageUnauthorized}
             >
-              <WebhookPlayground />
+              {tab === 'webhook' ? <WebhookPlayground /> : <WebhookHistory />}
             </RestrictedByPermissions>
           )}
         </Spacings.Stack>

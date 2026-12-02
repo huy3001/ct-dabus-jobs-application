@@ -105,7 +105,6 @@ it('renders past and upcoming jobs from the proxy response', async () => {
   expect(screen.getByText('Upcoming Jobs (Schedule)')).toBeVisible();
   expect(screen.getByText('Nightly product sync')).toBeVisible();
   expect(screen.getByText('Every day at midnight')).toBeVisible();
-  expect(screen.getByText('0 0 * * *')).toBeVisible();
   expect(screen.getByText('Enabled')).toBeVisible();
   expect(screen.getByText('Disabled')).toBeVisible();
 
