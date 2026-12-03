@@ -51,6 +51,7 @@ export const endpointConfig: Record<
 };
 
 export type SimulationRequest = {
+  method: 'POST' | 'PUT';
   endpoint: Endpoint;
   command: Command;
   identifier: string;

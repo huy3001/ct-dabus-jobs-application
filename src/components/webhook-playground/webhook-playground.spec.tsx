@@ -91,6 +91,7 @@ it('sends an order and stores its result for the history tab', async () => {
   expect(post).toHaveBeenCalledWith({
     uri: 'https://service.example/service/api/dabus/simulate-webhook',
     payload: {
+      method: 'POST',
       endpoint: 'Order',
       command: 'Status',
       identifier: 'order-1',
@@ -109,6 +110,50 @@ it('sends an order and stores its result for the history tab', async () => {
   await waitFor(() => expect(screen.getByLabelText('Page')).toHaveValue(1));
 });
 
+it.each([
+  ['Order', 'Order Number', 'POST', 'Status'],
+  ['Category', 'Category Name', 'PUT', 'Name'],
+  ['Company', 'Company Name', 'PUT', 'Name'],
+  ['Customer', 'Customer Email', 'PUT', 'Email'],
+  ['Product', 'Product SKU', 'PUT', 'SKU'],
+])(
+  'sends %s through the POST proxy',
+  async (endpoint, label, method, command) => {
+    dispatch.mockResolvedValue({ status: 200, outcome: 'updated' });
+    renderComponent(<WebhookPlayground />);
+    if (endpoint !== 'Order') choose('Endpoint', endpoint);
+    fireEvent.change(screen.getByLabelText(`${label} (required)`), {
+      target: { value: 'sample' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('200')).toBeVisible();
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: 'https://service.example/service/api/dabus/simulate-webhook',
+        payload: expect.objectContaining({
+          method,
+          endpoint,
+          command,
+          identifier: 'sample',
+          queryParams: {},
+        }),
+      })
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          method: 'POST',
+          uri: '/proxy/forward-to',
+          headers: expect.objectContaining({
+            'X-Forward-To':
+              'https://service.example/service/api/dabus/simulate-webhook',
+          }),
+        }),
+      })
+    );
+  }
+);
+
 it('adds and sends query parameters and prevents invalid JSON', async () => {
   dispatch.mockResolvedValue({ status: 200, response: { name: 'test' } });
   renderComponent(<WebhookPlayground />);
@@ -118,14 +163,12 @@ it('adds and sends query parameters and prevents invalid JSON', async () => {
     target: { value: 'cat' },
   });
   fireEvent.click(screen.getByText('Query Parameter Values (optional)'));
-  fireEvent.click(
-    screen.getByRole('button', { name: '+ Add new query parameter' })
-  );
+  fireEvent.click(screen.getByRole('button', { name: 'Add new' }));
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
-  fireEvent.change(screen.getByLabelText('Key 1'), {
+  fireEvent.change(screen.getByLabelText('Key'), {
     target: { value: 'locale' },
   });
-  fireEvent.change(screen.getByLabelText('Value 1'), {
+  fireEvent.change(screen.getByLabelText('Value'), {
     target: { value: 'en' },
   });
   fireEvent.change(screen.getByLabelText('Body'), { target: { value: '{' } });
@@ -142,17 +185,14 @@ it('adds and sends query parameters and prevents invalid JSON', async () => {
       }),
     })
   );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Reset query parameters' })
-  );
-  expect(screen.queryByLabelText('Key 1')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
+  expect(screen.queryByLabelText('Key')).not.toBeInTheDocument();
 });
 
-it('records HTTP errors without treating network failures as responses', async () => {
+it('records structured HTTP errors and network failures', async () => {
   dispatch
     .mockRejectedValueOnce({
-      statusCode: 404,
-      body: { status: 404, response: { message: 'Not found' } },
+      body: { status: 404, message: 'Not found' },
     })
     .mockRejectedValueOnce({ statusCode: 0, message: 'Offline' });
   renderComponent(<WebhookPlayground />);
@@ -176,7 +216,33 @@ it('records HTTP errors without treating network failures as responses', async (
     JSON.parse(
       localStorage.getItem('dabus_webhook_history_test-project') || '[]'
     )
-  ).toHaveLength(1);
+  ).toMatchObject([
+    { endpoint: 'Product', httpStatus: null },
+    { endpoint: 'Product', httpStatus: 404 },
+  ]);
+});
+
+it('displays and records returned non-200 responses', async () => {
+  dispatch.mockResolvedValue({
+    status: 429,
+    endpoint: 'Company',
+    outcome: 'failed',
+    message: 'Rate limited',
+    updatedEntity: null,
+  });
+  renderComponent(<WebhookPlayground />);
+  choose('Endpoint', 'Company');
+  fireEvent.change(screen.getByLabelText('Company Name (required)'), {
+    target: { value: 'company' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('429')).toBeVisible();
+  expect(screen.getByText(/Rate limited/)).toBeVisible();
+  expect(
+    JSON.parse(
+      localStorage.getItem('dabus_webhook_history_test-project') || '[]'
+    )
+  ).toMatchObject([{ httpStatus: 429 }]);
 });
 
 it('filters and paginates history, preserving legacy order entries', async () => {

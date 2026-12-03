@@ -29,6 +29,7 @@ it.each(['canViewDabusJobs', 'canManageDabusJobs'])(
   'allows users with %s',
   (permission) => {
     renderWithPermissions({ [permission]: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Scheduled Jobs' }));
     expect(screen.getByText('Jobs dashboard')).toBeVisible();
   }
 );
@@ -46,9 +47,6 @@ it('allows managers to switch between the playground and jobs', () => {
   ).toBeVisible();
   const jobs = screen.getByRole('button', { name: 'Scheduled Jobs' });
   const playground = screen.getByRole('button', { name: 'Webhook Playground' });
-  expect(jobs).toHaveAttribute('aria-current', 'page');
-  expect(playground).not.toHaveAttribute('aria-current');
-  fireEvent.click(playground);
   expect(screen.getByText('Playground content')).toBeVisible();
   expect(playground).toHaveAttribute('aria-current', 'page');
   expect(jobs).not.toHaveAttribute('aria-current');

@@ -25,7 +25,8 @@ parameters are not supported. The webhook secret is never sent to the browser.
 The Manage permission therefore grants access to all these Dabus updates.
 
 Webhook history is stored only in this browser's local storage, separately per
-project, and limited to the latest 200 responses. It is not shared with other
+project, and limited to the latest 200 attempts. Network errors are saved
+without an HTTP status. It is not shared with other
 users or devices; clearing browser storage also removes the history. Identifiers
 may include customer email addresses, so use a trusted browser and clear history
 when appropriate. Resource links require access to those Merchant Center areas.

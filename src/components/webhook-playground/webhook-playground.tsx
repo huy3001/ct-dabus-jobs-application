@@ -29,6 +29,7 @@ type SimulationResponse = {
   status: number;
   updatedEntity?: unknown;
   response?: unknown;
+  message?: string;
 };
 type QueryRow = { key: string; value: string };
 
@@ -98,7 +99,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       setBody(JSON.stringify({ ...payload, [config.field]: value }, null, 2));
   };
   const saveHistory = (
-    status: number,
+    status: number | null,
     response: unknown,
     request: SimulationRequest
   ) => {
@@ -158,6 +159,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       return;
     }
     const request: SimulationRequest = {
+      method,
       endpoint,
       command,
       identifier,
@@ -180,7 +182,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       );
       setResult({
         status: response.status,
-        body: response.response ?? response,
+        body: response,
         elapsed: Math.round(performance.now() - started),
       });
       saveHistory(response.status, response, request);
@@ -189,13 +191,25 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
         typeof reason === 'object' && reason !== null
           ? (reason as {
               statusCode?: unknown;
+              status?: unknown;
               body?: unknown;
               message?: unknown;
             })
           : undefined;
+      const bodyDetails =
+        typeof details?.body === 'object' && details.body !== null
+          ? (details.body as JsonObject)
+          : undefined;
       const status =
         typeof details?.statusCode === 'number' && details.statusCode > 0
           ? details.statusCode
+          : typeof details?.status === 'number' && details.status > 0
+          ? details.status
+          : typeof bodyDetails?.status === 'number' && bodyDetails.status > 0
+          ? bodyDetails.status
+          : typeof bodyDetails?.statusCode === 'number' &&
+            bodyDetails.statusCode > 0
+          ? bodyDetails.statusCode
           : undefined;
       const response = details?.body ?? {
         message:
@@ -203,16 +217,12 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
             ? details.message
             : String(reason),
       };
-      const data =
-        typeof response === 'object' && response !== null
-          ? (response as JsonObject)
-          : {};
       setResult({
         status,
-        body: data.response ?? response,
+        body: response,
         elapsed: Math.round(performance.now() - started),
       });
-      if (status) saveHistory(status, response, request);
+      saveHistory(status ?? null, response, request);
     } finally {
       setSending(false);
     }

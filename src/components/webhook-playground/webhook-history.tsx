@@ -18,7 +18,7 @@ export type HistoryEntry = {
   command: Command;
   identifier: string;
   changedValue: string;
-  httpStatus: number;
+  httpStatus: number | null;
   updatedAt: string;
   ctResourceId: string | null;
 };
@@ -45,7 +45,7 @@ const parseEntry = (value: unknown): HistoryEntry | null => {
     typeof identifier !== 'string' ||
     typeof changedValue !== 'string' ||
     (typeof ctResourceId !== 'string' && ctResourceId !== null) ||
-    typeof entry.httpStatus !== 'number' ||
+    (typeof entry.httpStatus !== 'number' && entry.httpStatus !== null) ||
     typeof entry.updatedAt !== 'string' ||
     Number.isNaN(Date.parse(entry.updatedAt))
   )
@@ -197,7 +197,8 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                         tone={
                           entry.httpStatus === 200
                             ? 'positive'
-                            : entry.httpStatus >= 400
+                            : entry.httpStatus === null ||
+                              entry.httpStatus >= 400
                             ? 'critical'
                             : 'information'
                         }
