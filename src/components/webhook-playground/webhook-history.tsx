@@ -32,7 +32,19 @@ const parseEntry = (value: unknown): HistoryEntry | null => {
   const entry = value as Record<string, unknown>;
   const legacy = typeof entry.orderNumber === 'string';
   const endpoint = legacy ? 'Order' : entry.endpoint;
-  const command = legacy ? 'Status' : entry.command;
+  const command = legacy
+    ? 'Update Order by Order Number'
+    : entry.command === 'Status' && endpoint === 'Order'
+    ? 'Update Order by Order Number'
+    : entry.command === 'Name' && endpoint === 'Category'
+    ? 'Update Category by Name'
+    : entry.command === 'Name' && endpoint === 'Company'
+    ? 'Update Company by Name'
+    : entry.command === 'Email' && endpoint === 'Customer'
+    ? 'Update Customer by Email'
+    : entry.command === 'SKU' && endpoint === 'Product'
+    ? 'Update Product by SKU'
+    : entry.command;
   const identifier = legacy ? entry.orderNumber : entry.identifier;
   const changedValue = legacy ? entry.changedStatus : entry.changedValue;
   const ctResourceId = legacy ? entry.orderId : entry.ctResourceId;
@@ -221,15 +233,21 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                         ? 'products'
                         : 'customers';
                     const suffix =
-                      entry.endpoint === 'Order' && entry.ctResourceId
+                      (entry.endpoint === 'Order' ||
+                        (entry.endpoint === 'Category' &&
+                          entry.command === 'Create Category')) &&
+                      entry.ctResourceId
                         ? `/${encodeURIComponent(entry.ctResourceId)}`
                         : '';
                     return (
                       <Link to={`${base}/${resource}${suffix}`}>
-                        View{' '}
                         {entry.endpoint === 'Order' && entry.ctResourceId
-                          ? 'order'
-                          : resource}
+                          ? 'View order'
+                          : entry.endpoint === 'Category' &&
+                            entry.command === 'Create Category' &&
+                            entry.ctResourceId
+                          ? 'View category'
+                          : `View ${resource}`}
                       </Link>
                     );
                   }

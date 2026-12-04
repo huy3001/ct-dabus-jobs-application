@@ -18,8 +18,20 @@ import Spacings from '@commercetools-uikit/spacings';
 import Stamp from '@commercetools-uikit/stamp';
 import Text from '@commercetools-uikit/text';
 import TextInput from '@commercetools-uikit/text-input';
-import { commands, endpointConfig, endpoints } from './simulation';
-import type { Command, Endpoint, SimulationRequest } from './simulation';
+import {
+  commandValueField,
+  commandsForEndpoint,
+  endpointConfig,
+  endpoints,
+  getCommandConfiguration,
+  isCommandForEndpoint,
+} from './simulation';
+import type {
+  Command,
+  Endpoint,
+  RequestMethod,
+  SimulationRequest,
+} from './simulation';
 import { historyKey, readHistory } from './webhook-history';
 import type { HistoryEntry } from './webhook-history';
 
@@ -54,10 +66,17 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
     SimulationResponse
   >();
   const [endpoint, setEndpoint] = useState<Endpoint>('Order');
-  const [command, setCommand] = useState<Command>('Status');
+  const [command, setCommand] = useState<Command>(
+    endpointConfig.Order.defaultCommand
+  );
   const [identifier, setIdentifier] = useState('');
   const [body, setBody] = useState(
-    JSON.stringify(endpointConfig.Order.template, null, 2)
+    JSON.stringify(
+      getCommandConfiguration('Order', endpointConfig.Order.defaultCommand)
+        .template,
+      null,
+      2
+    )
   );
   const [queryRows, setQueryRows] = useState<QueryRow[]>([]);
   const [result, setResult] = useState<Result>();
@@ -65,38 +84,81 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
   const [sending, setSending] = useState(false);
   const payload = parseBody(body);
   const config = endpointConfig[endpoint];
-  const requestMethod = ['GET', 'PUT', 'POST', 'PATCH'];
-  const method = endpoint === 'Order' ? 'POST' : 'PUT';
-  const preview =
-    endpoint === 'Order'
-      ? '/webhooks/dabus'
-      : `/${endpoint.toLowerCase()}/${
-          identifier ? encodeURIComponent(identifier) : `{{${config.field}}}`
-        }`;
+  const commandConfiguration = getCommandConfiguration(endpoint, command);
+  const method = commandConfiguration.method;
+  const isCreate = method === 'POST';
+  const requestMethod: RequestMethod[] = ['PUT', 'POST'];
+  const preview = isCreate
+    ? `/${endpoint.toLowerCase()}`
+    : `/${endpoint.toLowerCase()}/${
+        identifier ? encodeURIComponent(identifier) : `{{${config.field}}}`
+      }`;
+  const identifierFromBody =
+    typeof payload?.[config.historyIdentifierField] === 'string'
+      ? String(payload[config.historyIdentifierField]).trim()
+      : '';
+  const requiredBodyFields: Record<Endpoint, string[]> = {
+    Order: isCreate ? ['order_number', 'status'] : ['status'],
+    Category: isCreate ? ['code'] : ['code'],
+    Company: ['name'],
+    Customer: ['email', 'first_name', 'last_name'],
+    Product: ['sku', 'name'],
+  };
+  const requiredBodyValid =
+    !!payload &&
+    requiredBodyFields[endpoint].every(
+      (field) =>
+        typeof payload[field] === 'string' && String(payload[field]).trim()
+    ) &&
+    (endpoint !== 'Product' ||
+      (typeof payload?.price === 'number' && Number.isFinite(payload.price)));
   const queryValid =
     queryRows.every((row) => row.key.trim()) &&
     new Set(queryRows.map((row) => row.key.trim())).size === queryRows.length;
   const valid =
-    !!identifier.trim() &&
-    !!payload &&
+    (isCreate || !!identifier.trim()) &&
+    requiredBodyValid &&
     queryValid &&
-    (endpoint !== 'Order' || queryRows.length === 0);
+    (endpoint !== 'Order' || method !== 'PUT' || queryRows.length === 0);
 
   const changeEndpoint = (value: string) => {
     if (!endpoints.some((item) => item === value)) return;
     const next = value as Endpoint;
+    const defaultCommand = endpointConfig[next].defaultCommand;
     setEndpoint(next);
-    setCommand(endpointConfig[next].command);
+    setCommand(defaultCommand);
     setIdentifier('');
-    setBody(JSON.stringify(endpointConfig[next].template, null, 2));
+    setBody(
+      JSON.stringify(
+        getCommandConfiguration(next, defaultCommand).template,
+        null,
+        2
+      )
+    );
     setQueryRows([]);
     setResult(undefined);
     setError(undefined);
   };
   const changeIdentifier = (value: string) => {
     setIdentifier(value);
-    if (payload)
+    if (payload && !isCreate)
       setBody(JSON.stringify({ ...payload, [config.field]: value }, null, 2));
+  };
+  const changeCommand = (next: Command) => {
+    if (!isCommandForEndpoint(endpoint, next)) return;
+    setCommand(next);
+    setIdentifier('');
+    setBody(
+      JSON.stringify(getCommandConfiguration(endpoint, next).template, null, 2)
+    );
+    setResult(undefined);
+    setError(undefined);
+  };
+  const changeMethod = (next: RequestMethod) => {
+    const nextCommand = commandsForEndpoint(endpoint).find(
+      (option) => getCommandConfiguration(endpoint, option).method === next
+    );
+    if (nextCommand) changeCommand(nextCommand);
   };
   const saveHistory = (
     status: number | null,
@@ -116,12 +178,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       typeof data.updatedEntity === 'object' && data.updatedEntity !== null
         ? (data.updatedEntity as JsonObject)
         : {};
-    const field = {
-      Status: 'status',
-      Name: 'name',
-      Email: 'email',
-      SKU: 'sku',
-    }[request.command];
+    const field = commandValueField[request.command];
     const changedValue = request.body[field];
     try {
       const entry: HistoryEntry = {
@@ -140,7 +197,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
             ? entity.lastModifiedAt
             : new Date().toISOString(),
         ctResourceId:
-          request.endpoint === 'Order' && typeof entity.id === 'string'
+          (request.endpoint === 'Order' ||
+            (request.endpoint === 'Category' && request.method === 'POST')) &&
+          typeof entity.id === 'string'
             ? entity.id
             : null,
       };
@@ -162,7 +221,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       method,
       endpoint,
       command,
-      identifier,
+      identifier: isCreate ? identifierFromBody : identifier.trim(),
       body: payload,
       queryParams: Object.fromEntries(
         queryRows.map((row) => [row.key.trim(), row.value])
@@ -311,12 +370,17 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
             />
           </div>
           <Text.Body>Request method</Text.Body>
-          <div style={{ display: 'flex' }} aria-label="Request method">
+          <div style={{ display: 'flex', gap: 8 }} aria-label="Request method">
             {requestMethod.map((value) =>
               value === method ? (
                 <PrimaryButton key={value} label={value} aria-pressed="true" />
               ) : (
-                <SecondaryButton key={value} label={value} isDisabled />
+                <SecondaryButton
+                  key={value}
+                  label={value}
+                  isDisabled={sending}
+                  onClick={() => changeMethod(value)}
+                />
               )
             )}
           </div>
@@ -336,27 +400,33 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
             id="command"
             value={command}
             isDisabled={sending}
-            options={commands.map((value) => ({
+            options={commandsForEndpoint(endpoint).map((value) => ({
               value,
               label:
-                value === config.command ? `${value} (recommended)` : value,
+                value === config.defaultCommand
+                  ? `${value} (recommended)`
+                  : value,
             }))}
             onChange={(event) => {
               const value = event.target.value;
               if (
                 typeof value === 'string' &&
-                commands.some((item) => item === value)
+                isCommandForEndpoint(endpoint, value)
               )
-                setCommand(value as Command);
+                changeCommand(value);
             }}
           />
-          <label htmlFor="identifier">{config.label} (required)</label>
-          <TextInput
-            id="identifier"
-            value={identifier}
-            isDisabled={sending || !payload}
-            onChange={(event) => changeIdentifier(event.target.value)}
-          />
+          {!isCreate ? (
+            <>
+              <label htmlFor="identifier">{config.label} (required)</label>
+              <TextInput
+                id="identifier"
+                value={identifier}
+                isDisabled={sending || !payload}
+                onChange={(event) => changeIdentifier(event.target.value)}
+              />
+            </>
+          ) : null}
           <div
             style={{
               display: 'flex',
@@ -380,7 +450,12 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
                 onClick={() =>
                   setBody(
                     JSON.stringify(
-                      { ...config.template, [config.field]: identifier },
+                      {
+                        ...commandConfiguration.template,
+                        ...(!isCreate && {
+                          [config.field]: identifier,
+                        }),
+                      },
                       null,
                       2
                     )
@@ -467,7 +542,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
                   onClick={() => setQueryRows([])}
                 />
               </Spacings.Inline>
-              {endpoint === 'Order' && queryRows.length ? (
+              {endpoint === 'Order' && method === 'PUT' && queryRows.length ? (
                 <Text.Detail>
                   Order webhooks do not support query parameters.
                 </Text.Detail>

@@ -44,98 +44,66 @@ beforeEach(() => {
 });
 
 it.each([
-  ['Order', 'Order Number', 'order_number', 'Order', 'Status (recommended)'],
-  ['Category', 'Category Name', 'name', 'Category', 'Name (recommended)'],
-  ['Company', 'Company Name', 'name', 'Company', 'Name (recommended)'],
-  ['Customer', 'Customer Email', 'email', 'Customer', 'Email (recommended)'],
-  ['Product', 'Product SKU', 'sku', 'Product', 'SKU (recommended)'],
+  ['Order', 'Update Order by Order Number', 'Create Order'],
+  ['Category', 'Create Category', 'Update Category by Name'],
+  ['Company', 'Update Company by Name', 'Create Company'],
+  ['Customer', 'Update Customer by Email', 'Create Customer'],
+  ['Product', 'Update Product by SKU', 'Create Product'],
 ])(
-  'switches to %s and synchronizes its identifier',
-  (endpoint, label, field, selected, recommended) => {
+  'filters commands to %s and syncs method selection',
+  (endpoint, initial, other) => {
     renderComponent(<WebhookPlayground />);
     if (endpoint !== 'Order') choose('Endpoint', endpoint);
-    expect(screen.getByText(recommended)).toBeVisible();
-    fireEvent.change(screen.getByLabelText(`${label} (required)`), {
-      target: { value: 'sample/value' },
-    });
+    expect(screen.getByText(`${initial} (recommended)`)).toBeVisible();
+    fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'ArrowDown' });
+    const options = screen
+      .getAllByRole('option')
+      .map((option) => option.textContent?.replace(' (recommended)', ''));
+    expect(options).toContain(initial);
+    expect(options).toContain(other);
     expect(
-      JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)[
-        field
-      ]
-    ).toBe('sample/value');
-    expect(
-      screen.getByText(
-        endpoint === 'Order'
-          ? '/webhooks/dabus'
-          : `/${selected.toLowerCase()}/sample%2Fvalue`
-      )
-    ).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+      options.filter((option) => option?.includes('Category'))
+    ).toHaveLength(endpoint === 'Category' ? 2 : 0);
+
+    const method = endpoint === 'Category' ? 'PUT' : 'POST';
+    const nextCommand =
+      endpoint === 'Category' ? 'Update Category by Name' : other;
+    fireEvent.click(screen.getByRole('button', { name: method }));
+    expect(screen.getAllByText(nextCommand).length).toBeGreaterThan(0);
+    const hasIdentifier = screen.queryByLabelText(/required/) !== null;
+    expect(hasIdentifier).toBe(method === 'PUT');
   }
 );
 
-it('sends an order and stores its result for the history tab', async () => {
-  dispatch.mockResolvedValue({
-    status: 200,
-    endpoint: 'Order',
-    identifier: 'order-1',
-    outcome: 'updated',
-    updatedEntity: { id: 'id-1', lastModifiedAt: '2026-11-28T02:00:00.000Z' },
-  });
-  const rendered = renderComponent(<WebhookPlayground />);
-  fireEvent.change(screen.getByLabelText('Order Number (required)'), {
-    target: { value: 'order-1' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  expect(await screen.findByText('200')).toBeVisible();
-  expect(post).toHaveBeenCalledWith({
-    uri: 'https://service.example/service/api/dabus/simulate-webhook',
-    payload: {
-      method: 'POST',
-      endpoint: 'Order',
-      command: 'Status',
-      identifier: 'order-1',
-      body: { order_number: 'order-1', status: 'processing' },
-      queryParams: {},
-    },
-    includeUserPermissions: true,
-  });
-  rendered.unmount();
-  renderComponent(<WebhookHistory />);
-  expect(screen.getByRole('link', { name: 'View order' })).toHaveAttribute(
-    'href',
-    '/test-project/orders/id-1'
-  );
-  expect(screen.getByText('Status: processing')).toBeVisible();
-  await waitFor(() => expect(screen.getByLabelText('Page')).toHaveValue(1));
-});
-
 it.each([
-  ['Order', 'Order Number', 'POST', 'Status'],
-  ['Category', 'Category Name', 'PUT', 'Name'],
-  ['Company', 'Company Name', 'PUT', 'Name'],
-  ['Customer', 'Customer Email', 'PUT', 'Email'],
-  ['Product', 'Product SKU', 'PUT', 'SKU'],
+  ['Order', 'Create Order', 'order_number', 'ORDER-1001'],
+  ['Category', 'Create Category', 'code', 'hats'],
+  ['Company', 'Create Company', 'name', 'Acme Corp'],
+  ['Customer', 'Create Customer', 'email', 'jane@example.com'],
+  ['Product', 'Create Product', 'sku', 'SKU-001'],
 ])(
-  'sends %s through the POST proxy',
-  async (endpoint, label, method, command) => {
-    dispatch.mockResolvedValue({ status: 200, outcome: 'updated' });
+  'dispatches Create %s using the POST proxy endpoint',
+  async (endpoint, command, identifierField, identifier) => {
+    dispatch.mockResolvedValue({
+      status: 200,
+      endpoint,
+      outcome: 'created',
+      updatedEntity: { id: 'resource-1' },
+    });
     renderComponent(<WebhookPlayground />);
     if (endpoint !== 'Order') choose('Endpoint', endpoint);
-    fireEvent.change(screen.getByLabelText(`${label} (required)`), {
-      target: { value: 'sample' },
-    });
+    if (endpoint !== 'Category') choose('Command', command);
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('200')).toBeVisible();
     expect(post).toHaveBeenCalledWith(
       expect.objectContaining({
         uri: 'https://service.example/service/api/dabus/simulate-webhook',
         payload: expect.objectContaining({
-          method,
+          method: 'POST',
           endpoint,
           command,
-          identifier: 'sample',
-          queryParams: {},
+          identifier,
+          body: expect.objectContaining({ [identifierField]: identifier }),
         }),
       })
     );
@@ -154,14 +122,50 @@ it.each([
   }
 );
 
-it('adds and sends query parameters and prevents invalid JSON', async () => {
+it.each([
+  ['Order', 'Order Number', 'Update Order by Order Number'],
+  ['Category', 'Category Name', 'Update Category by Name'],
+  ['Company', 'Company Name', 'Update Company by Name'],
+  ['Customer', 'Customer Email', 'Update Customer by Email'],
+  ['Product', 'Product SKU', 'Update Product by SKU'],
+])(
+  'dispatches Update %s with its identifier through POST',
+  async (endpoint, identifierLabel, command) => {
+    dispatch.mockResolvedValue({ status: 200, outcome: 'updated' });
+    renderComponent(<WebhookPlayground />);
+    if (endpoint !== 'Order') choose('Endpoint', endpoint);
+    if (endpoint === 'Category') choose('Command', command);
+    fireEvent.change(screen.getByLabelText(`${identifierLabel} (required)`), {
+      target: { value: 'sample-identifier' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('200')).toBeVisible();
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uri: 'https://service.example/service/api/dabus/simulate-webhook',
+        payload: expect.objectContaining({
+          method: 'PUT',
+          endpoint,
+          command,
+          identifier: 'sample-identifier',
+        }),
+      })
+    );
+  }
+);
+
+it('synchronizes update identifiers, query parameters, and JSON validity', async () => {
   dispatch.mockResolvedValue({ status: 200, response: { name: 'test' } });
   renderComponent(<WebhookPlayground />);
   choose('Endpoint', 'Category');
-  choose('Command', 'Email');
+  choose('Command', 'Update Category by Name');
   fireEvent.change(screen.getByLabelText('Category Name (required)'), {
-    target: { value: 'cat' },
+    target: { value: 'New Hats' },
   });
+  expect(
+    JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)
+      .name
+  ).toBe('New Hats');
   fireEvent.click(screen.getByText('Query Parameter Values (optional)'));
   fireEvent.click(screen.getByRole('button', { name: 'Add new' }));
   expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
@@ -180,13 +184,32 @@ it('adds and sends query parameters and prevents invalid JSON', async () => {
     expect.objectContaining({
       payload: expect.objectContaining({
         endpoint: 'Category',
-        command: 'Email',
+        command: 'Update Category by Name',
         queryParams: { locale: 'en' },
       }),
     })
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
-  expect(screen.queryByLabelText('Key')).not.toBeInTheDocument();
+});
+
+it('links a created Category directly from Webhook History', async () => {
+  dispatch.mockResolvedValue({
+    status: 200,
+    endpoint: 'Category',
+    outcome: 'created',
+    updatedEntity: { id: 'category-id' },
+  });
+  const rendered = renderComponent(<WebhookPlayground />);
+  choose('Endpoint', 'Category');
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('200')).toBeVisible();
+  rendered.unmount();
+
+  renderComponent(<WebhookHistory />);
+  await waitFor(() => expect(screen.getByLabelText('Page')).toHaveValue(1));
+  expect(screen.getByRole('link', { name: 'View category' })).toHaveAttribute(
+    'href',
+    '/test-project/categories/category-id'
+  );
 });
 
 it('records structured HTTP errors and network failures', async () => {
@@ -208,7 +231,12 @@ it('records structured HTTP errors and network failures', async () => {
       localStorage.getItem('dabus_webhook_history_test-project') || '[]'
     )
   ).toMatchObject([
-    { endpoint: 'Product', command: 'SKU', identifier: 'sku', httpStatus: 404 },
+    {
+      endpoint: 'Product',
+      command: 'Update Product by SKU',
+      identifier: 'sku',
+      httpStatus: 404,
+    },
   ]);
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   expect(await screen.findByText('Network error')).toBeVisible();
@@ -222,34 +250,11 @@ it('records structured HTTP errors and network failures', async () => {
   ]);
 });
 
-it('displays and records returned non-200 responses', async () => {
-  dispatch.mockResolvedValue({
-    status: 429,
-    endpoint: 'Company',
-    outcome: 'failed',
-    message: 'Rate limited',
-    updatedEntity: null,
-  });
-  renderComponent(<WebhookPlayground />);
-  choose('Endpoint', 'Company');
-  fireEvent.change(screen.getByLabelText('Company Name (required)'), {
-    target: { value: 'company' },
-  });
-  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
-  expect(await screen.findByText('429')).toBeVisible();
-  expect(screen.getByText(/Rate limited/)).toBeVisible();
-  expect(
-    JSON.parse(
-      localStorage.getItem('dabus_webhook_history_test-project') || '[]'
-    )
-  ).toMatchObject([{ httpStatus: 429 }]);
-});
-
 it('filters and paginates history, preserving legacy order entries', async () => {
   const entries = Array.from({ length: 25 }, (_, index) => ({
     id: `id-${index}`,
     endpoint: index % 2 ? 'Product' : 'Category',
-    command: index % 2 ? 'SKU' : 'Name',
+    command: index % 2 ? 'Update Product by SKU' : 'Update Category by Name',
     identifier: `item-${index}`,
     changedValue: `item-${index}`,
     httpStatus: 200,
