@@ -76,9 +76,51 @@ it.each([
 );
 
 it.each([
+  [
+    'Order',
+    'Create Order',
+    {
+      order_number: 'ORDER-1001',
+      order_origin: 'commercetools',
+      status: 'pending',
+      currency: 'USD',
+      total: 100,
+      customer: { identifier: '', email: 'customer@example.com' },
+    },
+  ],
+  [
+    'Company',
+    'Create Company',
+    { identifier: 'acme-corp', name: 'Acme Corp', email: 'contact@acme.com' },
+  ],
+  [
+    'Customer',
+    'Create Customer',
+    {
+      identifier: 'Secret123!',
+      email: 'jane@example.com',
+      first_name: 'Jane',
+      last_name: 'Doe',
+    },
+  ],
+  [
+    'Product',
+    'Create Product',
+    { sku: 'SKU-001', name: 'Sample Product', price: 99.95, currency: 'USD' },
+  ],
+])('uses the requested Create %s template', (endpoint, command, expected) => {
+  renderComponent(<WebhookPlayground />);
+  if (endpoint !== 'Order') choose('Endpoint', endpoint);
+  choose('Command', command);
+  expect(
+    JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)
+  ).toEqual(expected);
+});
+
+it.each([
   ['Order', 'Create Order', 'order_number', 'ORDER-1001'],
   ['Category', 'Create Category', 'code', 'hats'],
-  ['Company', 'Create Company', 'name', 'Acme Corp'],
+  ['Company', 'Create Company', 'identifier', 'acme-corp'],
   ['Customer', 'Create Customer', 'email', 'jane@example.com'],
   ['Product', 'Create Product', 'sku', 'SKU-001'],
 ])(
@@ -119,6 +161,11 @@ it.each([
         }),
       })
     );
+    expect(
+      JSON.parse(
+        localStorage.getItem('dabus_webhook_history_test-project') || '[]'
+      )
+    ).toMatchObject([{ endpoint, ctResourceId: 'resource-1' }]);
   }
 );
 
@@ -209,6 +256,50 @@ it('links a created Category directly from Webhook History', async () => {
   expect(screen.getByRole('link', { name: 'View category' })).toHaveAttribute(
     'href',
     '/test-project/categories/category-id'
+  );
+});
+
+it.each([
+  ['Order', 'Create Order', '/test-project/orders/resource-1', 'View order'],
+  [
+    'Company',
+    'Create Company',
+    '/test-project/b2b-extension/business-units/resource-1/general',
+    'View business unit',
+  ],
+  [
+    'Customer',
+    'Create Customer',
+    '/test-project/customers/resource-1/general',
+    'View customer',
+  ],
+  [
+    'Product',
+    'Create Product',
+    '/test-project/products/resource-1/general',
+    'View product',
+  ],
+])('links a created %s in history', async (endpoint, command, path, label) => {
+  localStorage.setItem(
+    'dabus_webhook_history_test-project',
+    JSON.stringify([
+      {
+        id: 'history-id',
+        endpoint,
+        command,
+        identifier: 'sample',
+        changedValue: 'sample',
+        httpStatus: 200,
+        updatedAt: '2026-11-27T02:00:00.000Z',
+        ctResourceId: 'resource-1',
+      },
+    ])
+  );
+  renderComponent(<WebhookHistory />);
+  await waitFor(() => expect(screen.getByLabelText('Page')).toHaveValue(1));
+  expect(screen.getByRole('link', { name: label })).toHaveAttribute(
+    'href',
+    path
   );
 });
 

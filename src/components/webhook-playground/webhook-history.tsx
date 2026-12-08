@@ -118,8 +118,9 @@ const History = ({ projectKey }: { projectKey?: string }) => {
       key: 'identifier',
       label: filter === 'All' ? 'Identifier' : endpointConfig[filter].label,
     },
-    { key: 'changedValue', label: 'Command / Changed Field' },
+    { key: 'changedValue', label: 'Command' },
     { key: 'updatedAt', label: 'Updated At' },
+    { key: 'status', label: 'Status' },
     { key: 'action', label: 'Action' },
   ];
   const clear = () => {
@@ -203,9 +204,24 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                   case 'identifier':
                     return <code>{entry.identifier}</code>;
                   case 'changedValue':
+                    return `${entry.command}: ${entry.changedValue}`;
+                  case 'updatedAt':
+                    return new Intl.DateTimeFormat(undefined, {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                    }).format(new Date(entry.updatedAt));
+                  case 'status':
                     return (
                       <Stamp
-                        label={`${entry.command}: ${entry.changedValue}`}
+                        isCondensed
+                        label={
+                          entry.httpStatus === 200
+                            ? 'SUCCESS'
+                            : entry.httpStatus === null ||
+                              entry.httpStatus >= 400
+                            ? 'FAILED'
+                            : 'INFO'
+                        }
                         tone={
                           entry.httpStatus === 200
                             ? 'positive'
@@ -216,14 +232,35 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                         }
                       />
                     );
-                  case 'updatedAt':
-                    return new Intl.DateTimeFormat(undefined, {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    }).format(new Date(entry.updatedAt));
                   case 'action': {
                     if (!projectKey) return '—';
                     const base = `/${encodeURIComponent(projectKey)}`;
+                    if (
+                      entry.ctResourceId &&
+                      entry.command === `Create ${entry.endpoint}` &&
+                      (entry.endpoint === 'Company' ||
+                        entry.endpoint === 'Customer' ||
+                        entry.endpoint === 'Product')
+                    ) {
+                      const resource =
+                        entry.endpoint === 'Company'
+                          ? 'b2b-extension/business-units'
+                          : entry.endpoint === 'Customer'
+                          ? 'customers'
+                          : 'products';
+                      return (
+                        <Link
+                          to={`${base}/${resource}/${encodeURIComponent(
+                            entry.ctResourceId
+                          )}/general`}
+                        >
+                          View{' '}
+                          {entry.endpoint === 'Company'
+                            ? 'business unit'
+                            : entry.endpoint.toLowerCase()}
+                        </Link>
+                      );
+                    }
                     const resource =
                       entry.endpoint === 'Order'
                         ? 'orders'

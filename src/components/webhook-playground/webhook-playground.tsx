@@ -93,16 +93,22 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
     : `/${endpoint.toLowerCase()}/${
         identifier ? encodeURIComponent(identifier) : `{{${config.field}}}`
       }`;
+  const identifierField =
+    isCreate && endpoint === 'Company'
+      ? 'identifier'
+      : config.historyIdentifierField;
   const identifierFromBody =
-    typeof payload?.[config.historyIdentifierField] === 'string'
-      ? String(payload[config.historyIdentifierField]).trim()
+    typeof payload?.[identifierField] === 'string'
+      ? String(payload[identifierField]).trim()
       : '';
   const requiredBodyFields: Record<Endpoint, string[]> = {
-    Order: isCreate ? ['order_number', 'status'] : ['status'],
+    Order: isCreate ? ['order_number'] : ['status'],
     Category: isCreate ? ['code'] : ['code'],
-    Company: ['name'],
-    Customer: ['email', 'first_name', 'last_name'],
-    Product: ['sku', 'name'],
+    Company: isCreate ? ['identifier', 'name', 'email'] : ['name'],
+    Customer: isCreate
+      ? ['identifier', 'email', 'first_name', 'last_name']
+      : ['email', 'first_name', 'last_name'],
+    Product: isCreate ? ['sku'] : ['sku', 'name'],
   };
   const requiredBodyValid =
     !!payload &&
@@ -111,6 +117,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
         typeof payload[field] === 'string' && String(payload[field]).trim()
     ) &&
     (endpoint !== 'Product' ||
+      (isCreate && payload?.price === undefined) ||
       (typeof payload?.price === 'number' && Number.isFinite(payload.price)));
   const queryValid =
     queryRows.every((row) => row.key.trim()) &&
@@ -119,7 +126,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
     (isCreate || !!identifier.trim()) &&
     requiredBodyValid &&
     queryValid &&
-    (endpoint !== 'Order' || method !== 'PUT' || queryRows.length === 0);
+    ((endpoint !== 'Order' && !isCreate) || queryRows.length === 0);
 
   const changeEndpoint = (value: string) => {
     if (!endpoints.some((item) => item === value)) return;
@@ -197,8 +204,10 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
             ? entity.lastModifiedAt
             : new Date().toISOString(),
         ctResourceId:
-          (request.endpoint === 'Order' ||
-            (request.endpoint === 'Category' && request.method === 'POST')) &&
+          status !== null &&
+          status >= 200 &&
+          status < 300 &&
+          (request.endpoint === 'Order' || request.method === 'POST') &&
           typeof entity.id === 'string'
             ? entity.id
             : null,
@@ -314,8 +323,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
     <Spacings.Stack scale="l">
       <Text.Headline as="h2">Webhook Playground</Text.Headline>
       <Text.Body>
-        These requests make real changes: Order updates commercetools; other
-        endpoints update Dabus.
+        These requests make real changes: creation writes to commercetools;
+        updates write to Dabus, except Order updates, which write to
+        commercetools.
       </Text.Body>
       <Text.Detail>
         Only pending, processing, complete and canceled map to order states.
@@ -542,9 +552,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
                   onClick={() => setQueryRows([])}
                 />
               </Spacings.Inline>
-              {endpoint === 'Order' && method === 'PUT' && queryRows.length ? (
+              {(endpoint === 'Order' || isCreate) && queryRows.length ? (
                 <Text.Detail>
-                  Order webhooks do not support query parameters.
+                  commercetools operations do not support query parameters.
                 </Text.Detail>
               ) : null}
               {!queryValid ? (

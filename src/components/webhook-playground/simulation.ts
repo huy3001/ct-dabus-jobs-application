@@ -51,18 +51,12 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
         template: {
           order_number: 'ORDER-1001',
           order_origin: 'commercetools',
-          status: 'processing',
+          status: 'pending',
           currency: 'USD',
           total: 100,
-          contact_email: 'customer@example.com',
           customer: {
-            identifier: 'cust-1',
+            identifier: '',
             email: 'customer@example.com',
-            title: 'Mr',
-            first_name: 'John',
-            last_name: 'Doe',
-            gender: 0,
-            dob: '1990-01-01',
           },
         },
       },
@@ -98,9 +92,9 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
       'Create Company': {
         method: 'POST',
         template: {
+          identifier: 'acme-corp',
           name: 'Acme Corp',
           email: 'contact@acme.com',
-          country: 'US',
         },
       },
       'Update Company by Name': {
@@ -122,13 +116,10 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
       'Create Customer': {
         method: 'POST',
         template: {
-          identifier: 'cust-1',
+          identifier: 'Secret123!',
           email: 'jane@example.com',
-          title: 'Ms',
           first_name: 'Jane',
           last_name: 'Doe',
-          gender: 0,
-          dob: '1990-01-01',
         },
       },
       'Update Customer by Email': {
@@ -153,7 +144,12 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
     commandOptions: {
       'Create Product': {
         method: 'POST',
-        template: { sku: 'SKU-001', name: 'Sample Product', price: 99.95 },
+        template: {
+          sku: 'SKU-001',
+          name: 'Sample Product',
+          price: 99.95,
+          currency: 'USD',
+        },
       },
       'Update Product by SKU': {
         method: 'PUT',
