@@ -27,6 +27,11 @@ statuses leave the order unchanged. Create and Order update query parameters are
 supported. The webhook secret is never sent to the browser. The Manage
 permission therefore grants access to these operations.
 
+Attribute creation adds a definition to the configured Product Type (or the
+first available one). Inventory Sources create supply Channels; Inventory
+Entries require the referenced Channel to exist. The new Update commands
+forward to Dabus rather than updating commercetools directly.
+
 Webhook history is stored only in this browser's local storage, separately per
 project, and limited to the latest 200 attempts. Network errors are saved
 without an HTTP status. It is not shared with other

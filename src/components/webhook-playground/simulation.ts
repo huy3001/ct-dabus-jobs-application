@@ -4,6 +4,9 @@ export const endpoints = [
   'Company',
   'Customer',
   'Product',
+  'Attribute',
+  'Inventory Source',
+  'Inventory Item',
 ] as const;
 export type Endpoint = (typeof endpoints)[number];
 
@@ -18,6 +21,12 @@ export const commands = [
   'Update Customer by Email',
   'Create Product',
   'Update Product by SKU',
+  'Create Attribute',
+  'Update Attribute by Code',
+  'Create Inventory Source',
+  'Update Inventory Source by Code',
+  'Create Inventory Entry',
+  'Update Inventory Entry by SKU',
 ] as const;
 export type Command = (typeof commands)[number];
 export type RequestMethod = 'POST' | 'PUT';
@@ -157,6 +166,74 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
       },
     },
   },
+  Attribute: {
+    label: 'Attribute Code',
+    field: 'code',
+    historyIdentifierField: 'code',
+    defaultCommand: 'Create Attribute',
+    commandOptions: {
+      'Create Attribute': {
+        method: 'POST',
+        template: { type: 'text', code: 'material', label: 'Material' },
+      },
+      'Update Attribute by Code': {
+        method: 'PUT',
+        template: { type: 'text', code: '', label: 'Material', options: [] },
+      },
+    },
+  },
+  'Inventory Source': {
+    label: 'Source Code',
+    field: 'code',
+    historyIdentifierField: 'code',
+    defaultCommand: 'Create Inventory Source',
+    commandOptions: {
+      'Create Inventory Source': {
+        method: 'POST',
+        template: {
+          code: 'default-warehouse',
+          name: 'Default Warehouse',
+          description: 'Primary inventory supply warehouse',
+          email: 'warehouse@example.com',
+          contact_name: 'John Doe',
+          country_id: 'US',
+          region_code: 'CA',
+          city: 'Los Angeles',
+          street: '123 Supply Way',
+          postcode: '90001',
+          phone: '+1-555-0100',
+        },
+      },
+      'Update Inventory Source by Code': {
+        method: 'PUT',
+        template: {
+          code: '',
+          name: 'Default Warehouse',
+          enabled: true,
+        },
+      },
+    },
+  },
+  'Inventory Item': {
+    label: 'Product SKU',
+    field: 'sku',
+    historyIdentifierField: 'sku',
+    defaultCommand: 'Create Inventory Entry',
+    commandOptions: {
+      'Create Inventory Entry': {
+        method: 'POST',
+        template: {
+          sku: 'j234-wx-2015',
+          source_code: 'default-warehouse',
+          quantity: 100,
+        },
+      },
+      'Update Inventory Entry by SKU': {
+        method: 'PUT',
+        template: { sku: '', source_code: 'default-warehouse', quantity: 100 },
+      },
+    },
+  },
 };
 
 export const commandsForEndpoint = (endpoint: Endpoint): Command[] =>
@@ -189,6 +266,12 @@ export const commandValueField: Record<Command, string> = {
   'Update Customer by Email': 'email',
   'Create Product': 'sku',
   'Update Product by SKU': 'sku',
+  'Create Attribute': 'code',
+  'Update Attribute by Code': 'code',
+  'Create Inventory Source': 'code',
+  'Update Inventory Source by Code': 'code',
+  'Create Inventory Entry': 'quantity',
+  'Update Inventory Entry by SKU': 'quantity',
 };
 
 export type SimulationRequest = {

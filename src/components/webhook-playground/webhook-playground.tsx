@@ -88,10 +88,24 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
   const method = commandConfiguration.method;
   const isCreate = method === 'POST';
   const requestMethod: RequestMethod[] = ['PUT', 'POST'];
+  const path = endpoint.toLowerCase().replace(/ /g, '-');
+  const sourceCode =
+    typeof payload?.source_code === 'string' ? payload.source_code : '';
+  const sourcePath = sourceCode
+    ? encodeURIComponent(sourceCode)
+    : '{{source_code}}';
+  const basePath =
+    endpoint === 'Inventory Item'
+      ? `/inventory-source/${sourcePath}/item`
+      : `/${path}`;
   const preview = isCreate
-    ? `/${endpoint.toLowerCase()}`
-    : `/${endpoint.toLowerCase()}/${
-        identifier ? encodeURIComponent(identifier) : `{{${config.field}}}`
+    ? basePath
+    : `${basePath}/${
+        identifier
+          ? encodeURIComponent(identifier)
+          : `{{${
+              endpoint === 'Inventory Source' ? 'source_code' : config.field
+            }}}`
       }`;
   const identifierField =
     isCreate && endpoint === 'Company'
@@ -109,6 +123,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       ? ['identifier', 'email', 'first_name', 'last_name']
       : ['email', 'first_name', 'last_name'],
     Product: isCreate ? ['sku'] : ['sku', 'name'],
+    Attribute: ['code', 'type'],
+    'Inventory Source': ['code'],
+    'Inventory Item': ['sku', 'source_code'],
   };
   const requiredBodyValid =
     !!payload &&
@@ -148,7 +165,7 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
   };
   const changeIdentifier = (value: string) => {
     setIdentifier(value);
-    if (payload && !isCreate)
+    if (payload && (!isCreate || endpoint === 'Inventory Item'))
       setBody(JSON.stringify({ ...payload, [config.field]: value }, null, 2));
   };
   const changeCommand = (next: Command) => {
@@ -192,7 +209,10 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
         id: crypto.randomUUID(),
         endpoint: request.endpoint,
         command: request.command,
-        identifier: request.identifier,
+        identifier:
+          typeof data.identifier === 'string'
+            ? data.identifier
+            : request.identifier,
         changedValue:
           changedValue === undefined || changedValue === null
             ? '—'
@@ -426,12 +446,38 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
                 changeCommand(value);
             }}
           />
-          {!isCreate ? (
+          {endpoint === 'Inventory Item' ? (
+            <>
+              <label htmlFor="source-code">Source Code (required)</label>
+              <TextInput
+                id="source-code"
+                value={sourceCode}
+                isDisabled={sending || !payload}
+                onChange={(event) => {
+                  if (payload)
+                    setBody(
+                      JSON.stringify(
+                        { ...payload, source_code: event.target.value },
+                        null,
+                        2
+                      )
+                    );
+                }}
+              />
+            </>
+          ) : null}
+          {!isCreate || endpoint === 'Inventory Item' ? (
             <>
               <label htmlFor="identifier">{config.label} (required)</label>
               <TextInput
                 id="identifier"
-                value={identifier}
+                value={
+                  isCreate &&
+                  endpoint === 'Inventory Item' &&
+                  typeof payload?.sku === 'string'
+                    ? payload.sku
+                    : identifier
+                }
                 isDisabled={sending || !payload}
                 onChange={(event) => changeIdentifier(event.target.value)}
               />

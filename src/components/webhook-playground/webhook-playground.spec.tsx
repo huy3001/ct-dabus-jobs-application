@@ -44,6 +44,176 @@ beforeEach(() => {
 });
 
 it.each([
+  [
+    'Attribute',
+    'Create Attribute',
+    '/attribute',
+    { type: 'text', code: 'material', label: 'Material' },
+  ],
+  [
+    'Inventory Source',
+    'Create Inventory Source',
+    '/inventory-source',
+    {
+      code: 'default-warehouse',
+      name: 'Default Warehouse',
+      description: 'Primary inventory supply warehouse',
+      email: 'warehouse@example.com',
+      contact_name: 'John Doe',
+      country_id: 'US',
+      region_code: 'CA',
+      city: 'Los Angeles',
+      street: '123 Supply Way',
+      postcode: '90001',
+      phone: '+1-555-0100',
+    },
+  ],
+  [
+    'Inventory Item',
+    'Create Inventory Entry',
+    '/inventory-source/default-warehouse/item',
+    { sku: 'j234-wx-2015', source_code: 'default-warehouse', quantity: 100 },
+  ],
+])(
+  'creates %s with its template and preview',
+  async (endpoint, command, path, body) => {
+    dispatch.mockResolvedValue({
+      status: 200,
+      outcome: 'created',
+      updatedEntity: { id: 'resource-id' },
+    });
+    renderComponent(<WebhookPlayground />);
+    choose('Endpoint', endpoint);
+    expect(screen.getByText(`${command} (recommended)`)).toBeVisible();
+    expect(screen.getByText(path)).toBeVisible();
+    expect(
+      JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)
+    ).toEqual(body);
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(await screen.findByText('200')).toBeVisible();
+    expect(post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          method: 'POST',
+          endpoint,
+          command,
+          body,
+        }),
+      })
+    );
+  }
+);
+
+it.each([
+  [
+    'Attribute',
+    'Update Attribute by Code',
+    'Attribute Code (required)',
+    '/attribute/material',
+  ],
+  [
+    'Inventory Source',
+    'Update Inventory Source by Code',
+    'Source Code (required)',
+    '/inventory-source/material',
+  ],
+])('switches %s to its update command', (endpoint, command, label, path) => {
+  renderComponent(<WebhookPlayground />);
+  choose('Endpoint', endpoint);
+  fireEvent.click(screen.getByRole('button', { name: 'PUT' }));
+  expect(screen.getByText(command)).toBeVisible();
+  fireEvent.change(screen.getByLabelText(label), {
+    target: { value: 'material' },
+  });
+  expect(screen.getByText(path)).toBeVisible();
+  fireEvent.keyDown(screen.getByLabelText('Command'), { key: 'ArrowDown' });
+  expect(
+    screen.queryByRole('option', { name: 'Create Product' })
+  ).not.toBeInTheDocument();
+});
+
+it('synchronizes inventory source and SKU in update preview and payload', async () => {
+  dispatch.mockResolvedValue({ status: 200, outcome: 'updated' });
+  renderComponent(<WebhookPlayground />);
+  choose('Endpoint', 'Inventory Item');
+  fireEvent.change(screen.getByLabelText('Source Code (required)'), {
+    target: { value: 'east warehouse' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'PUT' }));
+  fireEvent.change(screen.getByLabelText('Source Code (required)'), {
+    target: { value: 'east warehouse' },
+  });
+  fireEvent.change(screen.getByLabelText('Product SKU (required)'), {
+    target: { value: 'sku/1' },
+  });
+  expect(
+    screen.getByText('/inventory-source/east%20warehouse/item/sku%2F1')
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('200')).toBeVisible();
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      payload: expect.objectContaining({
+        method: 'PUT',
+        endpoint: 'Inventory Item',
+        identifier: 'sku/1',
+        body: expect.objectContaining({
+          sku: 'sku/1',
+          source_code: 'east warehouse',
+        }),
+      }),
+    })
+  );
+});
+
+it.each([
+  [
+    'Attribute',
+    'Create Attribute',
+    'View product types',
+    '/test-project/settings/product-types',
+  ],
+  [
+    'Inventory Source',
+    'Create Inventory Source',
+    'View channels',
+    '/test-project/settings/project/channels',
+  ],
+  [
+    'Inventory Item',
+    'Create Inventory Entry',
+    'View products',
+    '/test-project/products',
+  ],
+])(
+  'filters %s history and links to the resource list',
+  async (endpoint, command, label, path) => {
+    localStorage.setItem(
+      'dabus_webhook_history_test-project',
+      JSON.stringify([
+        {
+          id: 'one',
+          endpoint,
+          command,
+          identifier: 'test',
+          changedValue: 'test',
+          httpStatus: 200,
+          updatedAt: '2026-11-27T02:00:00.000Z',
+          ctResourceId: 'id',
+        },
+      ])
+    );
+    renderComponent(<WebhookHistory />);
+    await waitFor(() => expect(screen.getByLabelText('Page')).toHaveValue(1));
+    choose('Endpoint Filter', endpoint);
+    expect(screen.getByRole('link', { name: label })).toHaveAttribute(
+      'href',
+      path
+    );
+  }
+);
+
+it.each([
   ['Order', 'Update Order by Order Number', 'Create Order'],
   ['Category', 'Create Category', 'Update Category by Name'],
   ['Company', 'Update Company by Name', 'Create Company'],

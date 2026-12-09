@@ -235,6 +235,20 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                   case 'action': {
                     if (!projectKey) return '—';
                     const base = `/${encodeURIComponent(projectKey)}`;
+                    if (entry.endpoint === 'Attribute')
+                      return (
+                        <Link to={`${base}/settings/product-types`}>
+                          View product types
+                        </Link>
+                      );
+                    if (entry.endpoint === 'Inventory Source')
+                      return (
+                        <Link to={`${base}/settings/project/channels`}>
+                          View channels
+                        </Link>
+                      );
+                    if (entry.endpoint === 'Inventory Item')
+                      return <Link to={`${base}/products`}>View products</Link>;
                     if (
                       entry.ctResourceId &&
                       entry.command === `Create ${entry.endpoint}` &&
