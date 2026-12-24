@@ -45,6 +45,18 @@ beforeEach(() => {
 
 it.each([
   [
+    'Shipment',
+    'Create Shipment',
+    '/shipment',
+    {
+      order_number: 'ORD-VERIFY-01',
+      tracking_number: 'TRK-2026-001',
+      carrier: 'DHL',
+      status: 'shipped',
+      items: [{ sku: 'HOOK-900', qty: 1 }],
+    },
+  ],
+  [
     'Attribute',
     'Create Attribute',
     '/attribute',
@@ -105,6 +117,12 @@ it.each([
 );
 
 it.each([
+  [
+    'Shipment',
+    'Update Shipment by Tracking Number',
+    'Tracking Number (required)',
+    '/shipment/material',
+  ],
   [
     'Attribute',
     'Update Attribute by Code',
@@ -167,6 +185,12 @@ it('synchronizes inventory source and SKU in update preview and payload', async 
 });
 
 it.each([
+  [
+    'Shipment',
+    'Create Shipment',
+    'View order deliveries',
+    '/test-project/orders/id/general',
+  ],
   [
     'Attribute',
     'Create Attribute',
@@ -289,6 +313,7 @@ it.each([
 
 it.each([
   ['Order', 'Create Order', 'order_number', 'ORDER-1001'],
+  ['Shipment', 'Create Shipment', 'tracking_number', 'TRK-2026-001'],
   ['Category', 'Create Category', 'code', 'hats'],
   ['Company', 'Create Company', 'identifier', 'acme-corp'],
   ['Customer', 'Create Customer', 'email', 'jane@example.com'],
@@ -304,7 +329,8 @@ it.each([
     });
     renderComponent(<WebhookPlayground />);
     if (endpoint !== 'Order') choose('Endpoint', endpoint);
-    if (endpoint !== 'Category') choose('Command', command);
+    if (endpoint !== 'Category' && endpoint !== 'Shipment')
+      choose('Command', command);
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     expect(await screen.findByText('200')).toBeVisible();
     expect(post).toHaveBeenCalledWith(
@@ -341,6 +367,7 @@ it.each([
 
 it.each([
   ['Order', 'Order Number', 'Update Order by Order Number'],
+  ['Shipment', 'Tracking Number', 'Update Shipment by Tracking Number'],
   ['Category', 'Category Name', 'Update Category by Name'],
   ['Company', 'Company Name', 'Update Company by Name'],
   ['Customer', 'Customer Email', 'Update Customer by Email'],
@@ -351,6 +378,8 @@ it.each([
     dispatch.mockResolvedValue({ status: 200, outcome: 'updated' });
     renderComponent(<WebhookPlayground />);
     if (endpoint !== 'Order') choose('Endpoint', endpoint);
+    if (endpoint === 'Shipment')
+      fireEvent.click(screen.getByRole('button', { name: 'PUT' }));
     if (endpoint === 'Category') choose('Command', command);
     fireEvent.change(screen.getByLabelText(`${identifierLabel} (required)`), {
       target: { value: 'sample-identifier' },
@@ -370,6 +399,46 @@ it.each([
     );
   }
 );
+
+it('synchronizes an updated Shipment tracking number and stores its order id', async () => {
+  dispatch.mockResolvedValue({
+    status: 200,
+    outcome: 'updated',
+    updatedEntity: { id: 'order-uuid' },
+  });
+  renderComponent(<WebhookPlayground />);
+  choose('Endpoint', 'Shipment');
+  fireEvent.click(screen.getByRole('button', { name: 'PUT' }));
+  fireEvent.change(screen.getByLabelText('Tracking Number (required)'), {
+    target: { value: 'TRK-UPDATED' },
+  });
+  expect(screen.getByText('/shipment/TRK-UPDATED')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+  expect(await screen.findByText('200')).toBeVisible();
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      uri: 'https://service.example/service/api/dabus/simulate-webhook',
+      payload: expect.objectContaining({
+        method: 'PUT',
+        endpoint: 'Shipment',
+        command: 'Update Shipment by Tracking Number',
+        identifier: 'TRK-UPDATED',
+        body: expect.objectContaining({ tracking_number: 'TRK-UPDATED' }),
+      }),
+    })
+  );
+  expect(
+    JSON.parse(
+      localStorage.getItem('dabus_webhook_history_test-project') || '[]'
+    )
+  ).toMatchObject([
+    {
+      endpoint: 'Shipment',
+      identifier: 'TRK-UPDATED',
+      ctResourceId: 'order-uuid',
+    },
+  ]);
+});
 
 it('synchronizes update identifiers, query parameters, and JSON validity', async () => {
   dispatch.mockResolvedValue({ status: 200, response: { name: 'test' } });
@@ -431,6 +500,12 @@ it('links a created Category directly from Webhook History', async () => {
 
 it.each([
   ['Order', 'Create Order', '/test-project/orders/resource-1', 'View order'],
+  [
+    'Shipment',
+    'Create Shipment',
+    '/test-project/orders/resource-1/general',
+    'View order deliveries',
+  ],
   [
     'Company',
     'Create Company',

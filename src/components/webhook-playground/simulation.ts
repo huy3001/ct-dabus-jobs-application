@@ -1,5 +1,6 @@
 export const endpoints = [
   'Order',
+  'Shipment',
   'Category',
   'Company',
   'Customer',
@@ -13,6 +14,8 @@ export type Endpoint = (typeof endpoints)[number];
 export const commands = [
   'Update Order by Order Number',
   'Create Order',
+  'Create Shipment',
+  'Update Shipment by Tracking Number',
   'Create Category',
   'Update Category by Name',
   'Create Company',
@@ -67,6 +70,32 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
             identifier: '',
             email: 'customer@example.com',
           },
+        },
+      },
+    },
+  },
+  Shipment: {
+    label: 'Tracking Number',
+    field: 'tracking_number',
+    historyIdentifierField: 'tracking_number',
+    defaultCommand: 'Create Shipment',
+    commandOptions: {
+      'Create Shipment': {
+        method: 'POST',
+        template: {
+          order_number: 'ORD-VERIFY-01',
+          tracking_number: 'TRK-2026-001',
+          carrier: 'DHL',
+          status: 'shipped',
+          items: [{ sku: 'HOOK-900', qty: 1 }],
+        },
+      },
+      'Update Shipment by Tracking Number': {
+        method: 'PUT',
+        template: {
+          tracking_number: '',
+          carrier: 'DHL',
+          status: 'shipped',
         },
       },
     },
@@ -258,6 +287,8 @@ export const isCommandForEndpoint = (
 export const commandValueField: Record<Command, string> = {
   'Update Order by Order Number': 'status',
   'Create Order': 'status',
+  'Create Shipment': 'status',
+  'Update Shipment by Tracking Number': 'status',
   'Create Category': 'name',
   'Update Category by Name': 'name',
   'Create Company': 'name',

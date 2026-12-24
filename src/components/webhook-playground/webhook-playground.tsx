@@ -117,6 +117,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
       : '';
   const requiredBodyFields: Record<Endpoint, string[]> = {
     Order: isCreate ? ['order_number'] : ['status'],
+    Shipment: isCreate
+      ? ['order_number', 'tracking_number', 'carrier', 'status']
+      : ['tracking_number'],
     Category: isCreate ? ['code'] : ['code'],
     Company: isCreate ? ['identifier', 'name', 'email'] : ['name'],
     Customer: isCreate
@@ -227,7 +230,9 @@ const Playground = ({ projectKey }: { projectKey?: string }) => {
           status !== null &&
           status >= 200 &&
           status < 300 &&
-          (request.endpoint === 'Order' || request.method === 'POST') &&
+          (request.endpoint === 'Order' ||
+            request.endpoint === 'Shipment' ||
+            request.method === 'POST') &&
           typeof entity.id === 'string'
             ? entity.id
             : null,

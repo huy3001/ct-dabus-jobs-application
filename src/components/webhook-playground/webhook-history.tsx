@@ -235,6 +235,16 @@ const History = ({ projectKey }: { projectKey?: string }) => {
                   case 'action': {
                     if (!projectKey) return '—';
                     const base = `/${encodeURIComponent(projectKey)}`;
+                    if (entry.endpoint === 'Shipment' && entry.ctResourceId)
+                      return (
+                        <Link
+                          to={`${base}/orders/${encodeURIComponent(
+                            entry.ctResourceId
+                          )}/general`}
+                        >
+                          View order deliveries
+                        </Link>
+                      );
                     if (entry.endpoint === 'Attribute')
                       return (
                         <Link to={`${base}/settings/product-types`}>
