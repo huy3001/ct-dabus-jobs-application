@@ -285,7 +285,18 @@ it.each([
   [
     'Company',
     'Create Company',
-    { identifier: 'acme-corp', name: 'Acme Corp', email: 'contact@acme.com' },
+    {
+      identifier: 'acme-corp',
+      name: 'Acme Corp',
+      email: 'contact@acme.com',
+      status: 'Active',
+      associates: [
+        {
+          email: 'jane@example.com',
+          roles: ['admin', 'buyer'],
+        },
+      ],
+    },
   ],
   [
     'Customer',
@@ -309,6 +320,26 @@ it.each([
   expect(
     JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)
   ).toEqual(expected);
+});
+
+it('uses the requested Update Company by Name template', () => {
+  renderComponent(<WebhookPlayground />);
+  choose('Endpoint', 'Company');
+  choose('Command', 'Update Company by Name (recommended)');
+
+  expect(
+    JSON.parse((screen.getByLabelText('Body') as HTMLTextAreaElement).value)
+  ).toEqual({
+    name: 'Acme Corp',
+    email: 'contact@acme.com',
+    country: 'US',
+    associates: [
+      {
+        email: 'jane@example.com',
+        roles: ['admin', 'buyer'],
+      },
+    ],
+  });
 });
 
 it.each([

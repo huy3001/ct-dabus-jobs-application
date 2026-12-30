@@ -133,6 +133,13 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
           identifier: 'acme-corp',
           name: 'Acme Corp',
           email: 'contact@acme.com',
+          status: 'Active',
+          associates: [
+            {
+              email: 'jane@example.com',
+              roles: ['admin', 'buyer'],
+            },
+          ],
         },
       },
       'Update Company by Name': {
@@ -141,6 +148,12 @@ export const endpointConfig: Record<Endpoint, EndpointConfiguration> = {
           name: 'Acme Corp',
           email: 'contact@acme.com',
           country: 'US',
+          associates: [
+            {
+              email: 'jane@example.com',
+              roles: ['admin', 'buyer'],
+            },
+          ],
         },
       },
     },
